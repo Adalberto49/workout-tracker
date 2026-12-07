@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1115" />
+  <meta name="description" content="Log your workouts, reuse saved routines and track your progress." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Workouts" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <title>Workout Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>🏋️ Workout Tracker</h1>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="log" role="tab">Log</button>
+      <button class="tab" data-tab="history" role="tab">History</button>
+      <button class="tab" data-tab="progress" role="tab">Progress</button>
+      <button class="tab" data-tab="settings" role="tab">Settings</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- LOG -->
+    <section id="tab-log" class="panel active">
+      <div id="presets" class="hidden"></div>
+      <form id="workout-form" autocomplete="off">
+        <div class="panel-head">
+          <h2 id="form-title">New workout</h2>
+          <button type="button" id="cancel-edit" class="btn ghost hidden">Cancel edit</button>
+        </div>
+        <div class="row">
+          <label class="field grow">
+            <span>Workout name</span>
+            <input id="w-name" type="text" placeholder="e.g. Push day" />
+          </label>
+          <label class="field">
+            <span>Date</span>
+            <input id="w-date" type="date" required />
+          </label>
+        </div>
+
+        <div id="exercises"></div>
+        <button type="button" id="add-exercise" class="btn secondary full">+ Add exercise</button>
+
+        <label class="field">
+          <span>Notes</span>
+          <textarea id="w-notes" rows="2" placeholder="How did it feel?"></textarea>
+        </label>
+
+        <button type="submit" class="btn primary full" id="save-btn">Save workout</button>
+      </form>
+    </section>
+
+    <!-- HISTORY -->
+    <section id="tab-history" class="panel">
+      <div class="panel-head">
+        <h2>History</h2>
+        <input id="search" type="search" placeholder="Search workouts or exercises…" />
+      </div>
+      <div id="history-list"></div>
+    </section>
+
+    <!-- PROGRESS -->
+    <section id="tab-progress" class="panel">
+      <h2>Progress</h2>
+      <div class="stats" id="stats"></div>
+
+      <div class="card">
+        <h3>Workouts per week <span class="muted">(last 12 weeks)</span></h3>
+        <div id="weekly-chart" class="bars"></div>
+      </div>
+
+      <div class="card">
+        <div class="panel-head">
+          <h3>Exercise progress</h3>
+          <select id="exercise-select"></select>
+        </div>
+        <div id="exercise-stats" class="mini-stats"></div>
+        <div id="exercise-chart"></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="tab-settings" class="panel">
+      <h2>Settings</h2>
+      <div class="card">
+        <h3>Weight unit</h3>
+        <div class="segmented" id="unit-toggle">
+          <button type="button" data-unit="kg">kg</button>
+          <button type="button" data-unit="lb">lb</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Your data</h3>
+        <p class="muted">Data is stored locally in this browser. Export a backup to keep it safe or move it to another device.</p>
+        <div class="row wrap">
+          <button type="button" id="export-btn" class="btn secondary">Export backup</button>
+          <label class="btn secondary">
+            Import backup
+            <input type="file" id="import-file" accept="application/json" hidden />
+          </label>
+          <button type="button" id="clear-btn" class="btn danger">Delete all data</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <datalist id="exercise-names"></datalist>
+
+  <template id="exercise-tpl">
+    <div class="exercise card">
+      <div class="exercise-head">
+        <input class="ex-name" type="text" list="exercise-names" placeholder="Exercise (e.g. Bench Press)" />
+        <button type="button" class="icon remove-ex" aria-label="Remove exercise">🗑</button>
+      </div>
+      <div class="last-time"></div>
+      <div class="set-labels"><span>Set</span><span class="unit-label">kg</span><span></span><span>Reps</span><span></span></div>
+      <div class="sets"></div>
+      <button type="button" class="btn ghost add-set">+ Add set</button>
+    </div>
+  </template>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
