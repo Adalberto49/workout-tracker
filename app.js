@@ -2108,7 +2108,23 @@ updateExerciseList();
 if (!restoreDraft()) resetForm();
 renderBackupBanner();
 
+$('#refresh-app-btn')?.addEventListener('click', async () => {
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.update()));
+    }
+  } catch (_) { /* ignore */ }
+  location.reload();
+});
+
 // Offline support / installable app (only works when served over https or localhost)
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then((reg) => reg.update()).catch(() => {});
+  });
 }

@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>Workout Tracker</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <header class="app-header">
@@ -200,6 +200,12 @@
           <button type="button" id="clear-btn" class="btn danger">Delete all data</button>
         </div>
       </div>
+      <div class="card">
+        <div class="panel-head">
+          <span class="muted">Version v9</span>
+          <button type="button" id="refresh-app-btn" class="btn ghost small">↻ Refresh app</button>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -273,6 +279,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
