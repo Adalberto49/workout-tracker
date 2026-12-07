@@ -328,13 +328,19 @@ input[type="date"] { color-scheme: dark; }
 .schedule-editor { display: grid; gap: 6px; }
 .sched-row {
   display: grid;
-  grid-template-columns: 44px 1fr;
-  gap: 10px;
+  grid-template-columns: 40px 1fr auto;
+  gap: 8px;
   align-items: center;
 }
 .sched-day { font-size: 0.85rem; font-weight: 700; color: var(--muted); }
 .sched-day.today { color: var(--accent); }
 .sched-row input { padding: 7px 10px; font-size: 0.9rem; }
+.sched-ex-btn {
+  white-space: nowrap;
+  font-size: 0.78rem;
+  padding: 6px 10px;
+}
+.sched-ex-btn.empty { color: var(--accent); border-color: rgba(74, 222, 128, 0.4); }
 
 /* Training calendar */
 .cal-nav { display: flex; align-items: center; gap: 6px; }

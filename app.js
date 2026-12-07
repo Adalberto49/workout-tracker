@@ -135,6 +135,7 @@ const STARTER_SPLITS = {
 let state = load();
 let editingId = null;
 let editingTemplateKey = null;
+let templateReturnTab = 'log';
 let formMode = 'new'; // 'new' | 'copy' | 'edit' | 'template'
 let muscleRange = 'week'; // 'week' | '30d'
 
@@ -1219,9 +1220,10 @@ function resetForm() {
   updateSetProgress();
 }
 
-function openTemplateEditor(tpl, key) {
+function openTemplateEditor(tpl, key, returnTab = 'log') {
   editingId = null;
   editingTemplateKey = key;
+  templateReturnTab = returnTab;
   formMode = 'template';
   setTemplateModeUI(true);
   resetWorkoutTimer();
@@ -1241,13 +1243,13 @@ function openTemplateEditor(tpl, key) {
   } else {
     addExerciseRow();
   }
-  $('#form-title').textContent = key ? 'Edit routine' : 'New routine';
+  $('#form-title').textContent = tpl && tpl.name ? `Edit routine: ${tpl.name}` : 'New routine';
   $('#save-btn').textContent = 'Save routine';
   $('#cancel-edit').textContent = 'Cancel';
   $('#cancel-edit').classList.remove('hidden');
   showTab('log');
   renderPresets();
-  if (!key) $('#w-name').focus();
+  if (!tpl || !tpl.name) $('#w-name').focus();
 }
 
 function loadIntoForm(w, asCopy) {
@@ -1287,7 +1289,11 @@ $('#add-exercise').addEventListener('click', () => {
   $('.ex-name', card).focus();
   saveDraft();
 });
-$('#cancel-edit').addEventListener('click', resetForm);
+$('#cancel-edit').addEventListener('click', () => {
+  const back = formMode === 'template' ? templateReturnTab : null;
+  resetForm();
+  if (back && back !== 'log') showTab(back);
+});
 
 $('#workout-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1319,7 +1325,9 @@ $('#workout-form').addEventListener('submit', (e) => {
     state.hiddenPresets = (state.hiddenPresets || []).filter((k) => k !== newKey);
     save();
     updateExerciseList();
+    const back = templateReturnTab;
     resetForm();
+    if (back && back !== 'log') showTab(back);
     toast(`Routine “${data.name}” saved ✓`);
     return;
   }
@@ -1877,16 +1885,32 @@ function renderBackupBanner() {
   banner.classList.toggle('hidden', !overdue || snoozed);
 }
 
+function getTemplateExerciseCount(name) {
+  const key = presetKey(name);
+  if (!key) return 0;
+  const tpl = state.templates && state.templates[key];
+  if (tpl && tpl.exercises) return tpl.exercises.filter((e) => e.name).length;
+  const w = sortedWorkouts().find((x) => presetKey(x.name) === key);
+  return w ? w.exercises.length : 0;
+}
+
 function renderScheduleEditor() {
   const el = $('#schedule-editor');
   if (!el) return;
   const sched = state.schedule || {};
   const todayDow = new Date().getDay();
-  el.innerHTML = WEEKDAYS.map(({ d, short }) => `
-    <div class="sched-row">
-      <span class="sched-day${d === todayDow ? ' today' : ''}">${short}</span>
-      <input type="text" data-day="${d}" list="workout-names" value="${esc(sched[d] || '')}" placeholder="Rest day" />
-    </div>`).join('');
+  el.innerHTML = WEEKDAYS.map(({ d, short }) => {
+    const val = (sched[d] || '').trim();
+    const count = getTemplateExerciseCount(val);
+    return `
+      <div class="sched-row">
+        <span class="sched-day${d === todayDow ? ' today' : ''}">${short}</span>
+        <input type="text" data-day="${d}" list="workout-names" value="${esc(val)}" placeholder="Rest day" />
+        <button type="button" class="btn secondary sched-ex-btn${val && !count ? ' empty' : ''}" data-edit-day="${d}" ${val ? '' : 'disabled'}>
+          ${val ? (count ? `✏️ ${count} ex` : '+ Exercises') : 'Rest'}
+        </button>
+      </div>`;
+  }).join('');
 }
 
 $('#schedule-editor').addEventListener('input', (e) => {
@@ -1897,7 +1921,24 @@ $('#schedule-editor').addEventListener('input', (e) => {
   if (val) state.schedule[inp.dataset.day] = val;
   else delete state.schedule[inp.dataset.day];
   save();
+  const btn = inp.parentElement.querySelector('[data-edit-day]');
+  if (btn) {
+    const count = getTemplateExerciseCount(val);
+    btn.disabled = !val;
+    btn.classList.toggle('empty', !!val && !count);
+    btn.textContent = val ? (count ? `✏️ ${count} ex` : '+ Exercises') : 'Rest';
+  }
   renderTodayPlan();
+});
+
+$('#schedule-editor').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-edit-day]');
+  if (!btn || btn.disabled) return;
+  const name = (state.schedule?.[btn.dataset.editDay] || '').trim();
+  if (!name) return;
+  const key = presetKey(name);
+  const existing = (state.templates && state.templates[key]) || sortedWorkouts().find((w) => presetKey(w.name) === key);
+  openTemplateEditor(existing || { name, exercises: [] }, key, 'settings');
 });
 
 $('#split-presets').addEventListener('click', (e) => {
