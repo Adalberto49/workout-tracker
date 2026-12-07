@@ -1,11 +1,11 @@
 // Service worker: caches the app so it opens instantly and works offline (e.g. in the gym).
 // Bump CACHE_VERSION whenever you change app files so phones pick up the update.
-const CACHE_VERSION = 'workouts-v9';
+const CACHE_VERSION = 'workouts-v10';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=9',
-  './app.js?v=9',
+  './styles.css?v=10',
+  './app.js?v=10',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
