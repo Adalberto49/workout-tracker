@@ -88,6 +88,17 @@
 
       <div class="card">
         <div class="panel-head">
+          <h3>Sets per muscle group</h3>
+          <div class="segmented small" id="muscle-range">
+            <button type="button" data-range="week" class="active">This week</button>
+            <button type="button" data-range="30d">30 days</button>
+          </div>
+        </div>
+        <div id="muscle-chart" class="muscle-chart"></div>
+      </div>
+
+      <div class="card">
+        <div class="panel-head">
           <h3>Training calendar</h3>
           <div class="cal-nav">
             <button type="button" id="cal-prev" class="icon" aria-label="Previous month">‹</button>
@@ -199,10 +210,12 @@
     <div class="exercise card">
       <div class="exercise-head">
         <input class="ex-name" type="text" list="exercise-names" placeholder="Exercise (e.g. Bench Press)" />
+        <button type="button" class="icon link-ss" aria-label="Link superset with next exercise" title="Superset with next exercise">🔗</button>
         <button type="button" class="icon move-up" aria-label="Move exercise up" title="Move up">↑</button>
         <button type="button" class="icon move-down" aria-label="Move exercise down" title="Move down">↓</button>
         <button type="button" class="icon remove-ex" aria-label="Remove exercise" title="Remove exercise">🗑</button>
       </div>
+      <div class="ss-tag hidden">🔗 Superset</div>
       <div class="ex-meta">
         <input class="ex-note" type="text" placeholder="Note (e.g. seat height 4)" aria-label="Exercise note" />
         <select class="ex-type" aria-label="Exercise type">

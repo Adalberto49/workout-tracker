@@ -136,7 +136,35 @@ input[type="date"] { color-scheme: dark; }
 .exercise-head { display: flex; gap: 4px; align-items: center; margin-bottom: 8px; }
 .exercise-head .ex-name { font-weight: 600; flex: 1; }
 .exercise-head .move-up:hover, .exercise-head .move-down:hover { color: var(--accent); }
+.exercise-head .link-ss:hover { color: #60a5fa; }
+.exercise-head .link-ss.active { color: #60a5fa; background: rgba(96, 165, 250, 0.16); }
 .exercise-head .icon:disabled { opacity: 0.25; cursor: default; pointer-events: none; }
+
+/* Supersets */
+.exercise.in-superset {
+  border-left: 3px solid #60a5fa;
+  background: linear-gradient(90deg, rgba(96, 165, 250, 0.07), var(--surface) 40%);
+}
+.exercise.ss-joined-next {
+  margin-bottom: 3px;
+  border-bottom-left-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
+.exercise.ss-joined-prev {
+  border-top-left-radius: 4px;
+  border-top-right-radius: 4px;
+}
+.ss-tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #60a5fa;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: -2px 0 8px;
+}
+.workout-card li.in-ss { border-left: 3px solid #60a5fa; padding-left: 8px; }
+.workout-card li .ss-pill { color: #60a5fa; font-size: 0.72rem; font-weight: 700; margin-left: 4px; }
 .ex-meta { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
 .ex-meta .ex-note { flex: 1 1 160px; font-size: 0.85rem; padding: 6px 10px; color: var(--muted); }
 .ex-meta .ex-note:focus, .ex-meta .ex-note:not(:placeholder-shown) { color: var(--text); }
@@ -377,13 +405,15 @@ input[type="date"] { color-scheme: dark; }
 
 /* Presets */
 #presets { margin-bottom: 20px; }
+.presets-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.presets-head h3 { margin: 0; }
 .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .preset {
   position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px 34px 12px 14px;
+  padding: 12px 58px 12px 14px;
   cursor: pointer;
   transition: border-color 0.15s, transform 0.1s;
 }
@@ -392,7 +422,20 @@ input[type="date"] { color-scheme: dark; }
 .preset-name { font-weight: 700; margin-bottom: 2px; }
 .preset-meta { font-size: 0.8rem; color: var(--accent); margin-bottom: 6px; }
 .preset-ex { font-size: 0.8rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.preset-hide { position: absolute; top: 6px; right: 6px; font-size: 0.8rem; }
+.preset-btns { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; }
+.preset-btns .icon { font-size: 0.82rem; padding: 4px 5px; }
+.preset-edit:hover { color: var(--accent); }
+
+/* Muscle group breakdown */
+.segmented.small button { padding: 5px 12px; font-size: 0.8rem; }
+.muscle-chart { display: grid; gap: 10px; }
+.muscle-row { display: grid; grid-template-columns: 82px 1fr 48px; gap: 10px; align-items: center; font-size: 0.88rem; }
+.muscle-name { font-weight: 600; color: var(--text); }
+.muscle-track { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.muscle-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s ease; }
+.muscle-fill.low { background: #facc15; }
+.muscle-count { text-align: right; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.muscle-hint { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
 
 /* History */
 .workout-card .wc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }

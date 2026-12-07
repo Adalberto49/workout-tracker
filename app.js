@@ -134,7 +134,9 @@ const STARTER_SPLITS = {
 // ---------- State ----------
 let state = load();
 let editingId = null;
-let formMode = 'new'; // 'new' | 'copy' | 'edit'
+let editingTemplateKey = null;
+let formMode = 'new'; // 'new' | 'copy' | 'edit' | 'template'
+let muscleRange = 'week'; // 'week' | '30d'
 
 function load() {
   try {
@@ -578,12 +580,70 @@ function syncExerciseExtras(card, preferSavedNote = false) {
   }
 }
 
+const MUSCLE_GROUPS = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core'];
+function classifyMuscle(name) {
+  const n = (name || '').toLowerCase();
+  if (!n) return null;
+  if (/romanian|rdl|squat|lunge|leg press|leg curl|leg ext|calf|calves|hip thrust|glute|hamstring|quad|split squat|step.?up|goblet/.test(n)) return 'Legs';
+  if (/bench|chest|pec|fly|flye|push.?up|incline press|decline press|cable cross/.test(n)) return 'Chest';
+  if (/deadlift|pull.?up|chin.?up|row|lat |pulldown|pullover|back|shrug|face pull|hyperext/.test(n)) return 'Back';
+  if (/shoulder|overhead|ohp|military|lateral raise|front raise|rear delt|arnold|upright/.test(n)) return 'Shoulders';
+  if (/bicep|tricep|curl|skull|dip|pushdown|extension|preacher|hammer|wrist|forearm/.test(n)) return 'Arms';
+  if (/plank|crunch|sit.?up|ab |abs|core|leg raise|russian|twist|dead bug|hollow|pallof|wall sit/.test(n)) return 'Core';
+  return null;
+}
+
 function updateReorderButtons() {
   const cards = $$('#exercises .exercise');
   cards.forEach((c, i) => {
     $('.move-up', c).disabled = i === 0;
     $('.move-down', c).disabled = i === cards.length - 1;
   });
+  updateSupersetUI();
+}
+
+function updateSupersetUI() {
+  const cards = $$('#exercises .exercise');
+  // Clear orphaned single-card supersets
+  cards.forEach((c, i) => {
+    const ss = c.dataset.ss || '';
+    if (!ss) return;
+    const prevSame = i > 0 && cards[i - 1].dataset.ss === ss;
+    const nextSame = i < cards.length - 1 && cards[i + 1].dataset.ss === ss;
+    if (!prevSame && !nextSame) c.dataset.ss = '';
+  });
+  cards.forEach((c, i) => {
+    const ss = c.dataset.ss || '';
+    const prevSame = !!ss && i > 0 && cards[i - 1].dataset.ss === ss;
+    const nextSame = !!ss && i < cards.length - 1 && cards[i + 1].dataset.ss === ss;
+    c.classList.toggle('in-superset', !!ss);
+    c.classList.toggle('ss-joined-prev', prevSame);
+    c.classList.toggle('ss-joined-next', nextSame);
+    $('.ss-tag', c).classList.toggle('hidden', !ss || prevSame);
+    const linkBtn = $('.link-ss', c);
+    linkBtn.disabled = i === cards.length - 1;
+    linkBtn.classList.toggle('active', nextSame);
+    linkBtn.title = nextSame ? 'Unlink superset' : 'Superset with next exercise';
+  });
+}
+
+function toggleSupersetWithNext(card) {
+  const next = card.nextElementSibling;
+  if (!next || !next.classList.contains('exercise')) return;
+  const curSS = card.dataset.ss || '';
+  const nextSS = next.dataset.ss || '';
+  if (curSS && curSS === nextSS) {
+    // Unlink between card and next
+    next.dataset.ss = '';
+    toast('Superset unlinked');
+  } else {
+    const groupId = curSS || nextSS || `ss-${uid()}`;
+    card.dataset.ss = groupId;
+    next.dataset.ss = groupId;
+    toast('Linked as superset 🔗');
+  }
+  updateSupersetUI();
+  saveDraft();
 }
 
 function addExerciseRow(ex = { name: '', note: '', type: 'weights', sets: [{}] }) {
@@ -595,6 +655,7 @@ function addExerciseRow(ex = { name: '', note: '', type: 'weights', sets: [{}] }
   const restSel = $('.ex-rest', card);
 
   nameEl.value = ex.name || '';
+  card.dataset.ss = ex.superset || '';
   const key = (ex.name || '').trim().toLowerCase();
   noteEl.value = ex.note !== undefined ? ex.note : (key && state.exerciseNotes?.[key] ? state.exerciseNotes[key] : '');
 
@@ -623,6 +684,7 @@ function addExerciseRow(ex = { name: '', note: '', type: 'weights', sets: [{}] }
     applyExerciseType(card);
     saveDraft();
   });
+  $('.link-ss', card).addEventListener('click', () => toggleSupersetWithNext(card));
   $('.move-up', card).addEventListener('click', () => {
     if (card.previousElementSibling) {
       card.parentElement.insertBefore(card, card.previousElementSibling);
@@ -753,27 +815,68 @@ function relDate(iso) {
 // (or a starter template if you picked a split and haven't logged it yet).
 const presetKey = (name) => name.trim().toLowerCase();
 
+function lastSetsForExercise(name) {
+  const key = (name || '').trim().toLowerCase();
+  if (!key) return null;
+  for (const w of sortedWorkouts()) {
+    const ex = w.exercises.find((e) => e.name.trim().toLowerCase() === key);
+    if (ex && ex.sets.length) return ex.sets.map((s) => ({ ...s }));
+  }
+  return null;
+}
+
+function hydrateTemplate(tpl) {
+  return {
+    ...tpl,
+    exercises: tpl.exercises.map((ex) => {
+      const prev = lastSetsForExercise(ex.name);
+      // Keep template's set count, filling in last time's weights/reps if available
+      const sets = ex.sets && ex.sets.length
+        ? ex.sets.map((s, idx) => {
+            if (s.weight || s.reps) return { ...s };
+            if (prev) return { ...(prev[idx] || prev[prev.length - 1]) };
+            return { ...s };
+          })
+        : (prev || [{}]);
+      return { ...ex, sets };
+    }),
+  };
+}
+
 function getPresets() {
   const hidden = new Set(state.hiddenPresets || []);
   const map = new Map();
+  // User-edited templates take priority for routine structure
+  Object.entries(state.templates || {}).forEach(([key, tpl]) => {
+    if (hidden.has(key) || !tpl.edited) return;
+    const latest = sortedWorkouts().find((w) => presetKey(w.name) === key);
+    map.set(key, {
+      key,
+      workout: hydrateTemplate(tpl),
+      rawTemplate: tpl,
+      lastDate: latest ? latest.date : null,
+      isTemplate: true,
+    });
+  });
   sortedWorkouts().forEach((w) => {
     const key = presetKey(w.name);
-    if (hidden.has(key)) return;
-    if (!map.has(key)) map.set(key, { key, workout: w, count: 0, isTemplate: false });
-    map.get(key).count++;
+    if (hidden.has(key) || map.has(key)) return;
+    map.set(key, { key, workout: w, rawTemplate: null, lastDate: w.date, isTemplate: false });
   });
   Object.entries(state.templates || {}).forEach(([key, tpl]) => {
     if (hidden.has(key) || map.has(key)) return;
-    map.set(key, { key, workout: tpl, count: 0, isTemplate: true });
+    map.set(key, { key, workout: hydrateTemplate(tpl), rawTemplate: tpl, lastDate: null, isTemplate: true });
   });
   return [...map.values()];
 }
 
 function findPresetByName(name) {
   const key = presetKey(name);
+  const tpl = state.templates && state.templates[key];
+  if (tpl && tpl.edited) return hydrateTemplate(tpl);
   const w = sortedWorkouts().find((x) => presetKey(x.name) === key);
   if (w) return w;
-  if (state.templates && state.templates[key]) return state.templates[key];
+  if (tpl) return hydrateTemplate(tpl);
   return { name, exercises: [{ name: '', sets: [{}] }] };
 }
 
@@ -841,26 +944,36 @@ function renderPresets() {
   renderTodayPlan();
   const el = $('#presets');
   const list = getPresets();
-  if (!list.length || formMode !== 'new') {
+  if (formMode !== 'new') {
     el.classList.add('hidden');
     el.innerHTML = '';
     return;
   }
   el.classList.remove('hidden');
   el.innerHTML = `
-    <h3>Start from a saved workout</h3>
-    <div class="preset-grid">
+    <div class="presets-head">
+      <h3>${list.length ? 'Saved workouts &amp; routines' : 'Routines'}</h3>
+      <button type="button" class="btn ghost small" id="new-routine-btn">+ New routine</button>
+    </div>
+    ${list.length ? `<div class="preset-grid">
       ${list.map((p) => `
         <div class="preset" data-key="${esc(p.key)}" role="button" tabindex="0">
           <div class="preset-name">${esc(p.workout.name)}</div>
-          <div class="preset-meta">${p.workout.exercises.length} exercises · ${p.isTemplate ? 'Split template' : relDate(p.workout.date)}</div>
+          <div class="preset-meta">${p.workout.exercises.length} exercises · ${p.lastDate ? relDate(p.lastDate) : 'Routine'}</div>
           <div class="preset-ex">${esc(p.workout.exercises.map((e) => e.name).join(', '))}</div>
-          <button type="button" class="icon preset-hide" aria-label="Remove from saved workouts" title="Remove from saved workouts">✕</button>
+          <div class="preset-btns">
+            <button type="button" class="icon preset-edit" aria-label="Edit routine" title="Edit routine">✏️</button>
+            <button type="button" class="icon preset-hide" aria-label="Remove from saved workouts" title="Remove from saved workouts">✕</button>
+          </div>
         </div>`).join('')}
-    </div>`;
+    </div>` : ''}`;
 }
 
 function onPresetActivate(e) {
+  if (e.target.closest('#new-routine-btn')) {
+    openTemplateEditor(null, null);
+    return;
+  }
   const card = e.target.closest('.preset');
   if (!card) return;
   const key = card.dataset.key;
@@ -872,7 +985,12 @@ function onPresetActivate(e) {
     return;
   }
   const p = getPresets().find((x) => x.key === key);
-  if (p) loadIntoForm(p.workout, true);
+  if (!p) return;
+  if (e.target.closest('.preset-edit')) {
+    openTemplateEditor(p.rawTemplate || p.workout, p.key);
+    return;
+  }
+  loadIntoForm(p.workout, true);
 }
 $('#presets').addEventListener('click', onPresetActivate);
 $('#presets').addEventListener('keydown', (e) => {
@@ -902,10 +1020,27 @@ function addSetRow(setsEl, s = {}) {
     row.classList.toggle('done', nowDone);
     doneBtn.setAttribute('aria-pressed', String(nowDone));
     if (nowDone) {
-      if (!editingId && workoutStartMs === null) startWorkoutTimer();
+      if (!editingId && formMode !== 'template' && workoutStartMs === null) startWorkoutTimer();
       refreshSetPR(row, true);
-      const restSec = getExerciseRest(row.closest('.exercise'));
-      if (restSec > 0) startRestTimer(restSec);
+      const card = row.closest('.exercise');
+      const ss = card.dataset.ss || '';
+      const nextCard = card.nextElementSibling;
+      const setIdx = [...card.querySelectorAll('.set')].indexOf(row);
+      // If part of a superset and the next linked exercise still has an unticked set for this round, prompt instead of resting
+      if (ss && nextCard && nextCard.dataset.ss === ss) {
+        const nextSets = [...nextCard.querySelectorAll('.set')];
+        const nextPending = nextSets[setIdx] ? !nextSets[setIdx].classList.contains('done') : nextSets.some((r) => !r.classList.contains('done'));
+        if (nextPending) {
+          const nextName = $('.ex-name', nextCard).value.trim() || 'next exercise';
+          toast(`🔗 Superset → next: ${nextName}`);
+        } else {
+          const restSec = getExerciseRest(card);
+          if (restSec > 0) startRestTimer(restSec);
+        }
+      } else {
+        const restSec = getExerciseRest(card);
+        if (restSec > 0) startRestTimer(restSec);
+      }
     } else {
       refreshSetPR(row, false);
     }
@@ -938,25 +1073,27 @@ function renumber(setsEl) {
   });
 }
 
-function collectForm() {
+function collectForm(forTemplate = false) {
   const exercises = $$('#exercises .exercise').map((card) => {
     const note = $('.ex-note', card).value.trim();
     const type = $('.ex-type', card).value === 'cardio' ? 'cardio' : 'weights';
+    const superset = card.dataset.ss || '';
+    const sets = $$('.set', card).map((r) => ({
+      weight: forTemplate ? $('.weight', r).value : (parseFloat($('.weight', r).value) || 0),
+      reps: forTemplate ? $('.reps', r).value : ((type === 'cardio' ? parseFloat($('.reps', r).value) : parseInt($('.reps', r).value, 10)) || 0),
+    }));
+    const validSets = forTemplate ? (sets.length ? sets : [{}]) : sets.filter((s) => s.reps > 0 || s.weight > 0);
     return {
       name: $('.ex-name', card).value.trim(),
       ...(type === 'cardio' ? { type } : {}),
       ...(note ? { note } : {}),
-      sets: $$('.set', card)
-        .map((r) => ({
-          weight: parseFloat($('.weight', r).value) || 0,
-          reps: (type === 'cardio' ? parseFloat($('.reps', r).value) : parseInt($('.reps', r).value, 10)) || 0,
-        }))
-        .filter((s) => s.reps > 0 || s.weight > 0),
+      ...(superset ? { superset } : {}),
+      sets: validSets,
     };
   }).filter((e) => e.name && e.sets.length);
 
   return {
-    name: $('#w-name').value.trim() || 'Workout',
+    name: $('#w-name').value.trim() || (forTemplate ? '' : 'Workout'),
     date: $('#w-date').value || today(),
     notes: $('#w-notes').value.trim(),
     exercises,
@@ -965,12 +1102,13 @@ function collectForm() {
 
 // ---------- Auto-save draft ----------
 function saveDraft() {
-  if (restoringDraft) return;
+  if (restoringDraft || formMode === 'template') return;
   const exercises = $$('#exercises .exercise').map((card) => ({
     name: $('.ex-name', card).value,
     note: $('.ex-note', card).value,
     type: $('.ex-type', card).value,
     rest: $('.ex-rest', card).value,
+    superset: card.dataset.ss || '',
     sets: $$('.set', card).map((r) => ({
       weight: $('.weight', r).value,
       reps: $('.reps', r).value,
@@ -1056,9 +1194,17 @@ function restoreDraft() {
   $(sel).addEventListener('input', saveDraft);
 });
 
+function setTemplateModeUI(on) {
+  $('.session-bar').classList.toggle('hidden', on);
+  $('#w-date').closest('.field').classList.toggle('hidden', on);
+  $('#w-notes').closest('.field').classList.toggle('hidden', on);
+}
+
 function resetForm() {
   editingId = null;
+  editingTemplateKey = null;
   formMode = 'new';
+  setTemplateModeUI(false);
   clearDraft();
   resetWorkoutTimer();
   stopRestTimer();
@@ -1073,9 +1219,42 @@ function resetForm() {
   updateSetProgress();
 }
 
+function openTemplateEditor(tpl, key) {
+  editingId = null;
+  editingTemplateKey = key;
+  formMode = 'template';
+  setTemplateModeUI(true);
+  resetWorkoutTimer();
+  stopRestTimer();
+  $('#w-name').value = tpl ? tpl.name : '';
+  $('#w-date').value = today();
+  $('#w-notes').value = '';
+  $('#exercises').innerHTML = '';
+  if (tpl && tpl.exercises && tpl.exercises.length) {
+    tpl.exercises.forEach((e) => addExerciseRow({
+      name: e.name,
+      type: e.type,
+      note: e.note !== undefined ? e.note : undefined,
+      superset: e.superset || '',
+      sets: e.sets.map((s) => ({ ...s })),
+    }));
+  } else {
+    addExerciseRow();
+  }
+  $('#form-title').textContent = key ? 'Edit routine' : 'New routine';
+  $('#save-btn').textContent = 'Save routine';
+  $('#cancel-edit').textContent = 'Cancel';
+  $('#cancel-edit').classList.remove('hidden');
+  showTab('log');
+  renderPresets();
+  if (!key) $('#w-name').focus();
+}
+
 function loadIntoForm(w, asCopy) {
   editingId = asCopy ? null : w.id;
+  editingTemplateKey = null;
   formMode = asCopy ? 'copy' : 'edit';
+  setTemplateModeUI(false);
   resetWorkoutTimer();
   stopRestTimer();
   $('#w-name').value = w.name;
@@ -1086,6 +1265,7 @@ function loadIntoForm(w, asCopy) {
     name: e.name,
     type: e.type,
     note: e.note !== undefined ? e.note : undefined,
+    superset: e.superset || '',
     sets: e.sets.map((s) => ({ ...s })),
   }));
   $('#form-title').textContent = asCopy ? w.name : 'Edit workout';
@@ -1111,7 +1291,40 @@ $('#cancel-edit').addEventListener('click', resetForm);
 
 $('#workout-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  const data = collectForm();
+  if (formMode === 'template') {
+    const data = collectForm(true);
+    if (!data.name) {
+      toast('Give your routine a name (e.g. Push day)', 'error');
+      $('#w-name').focus();
+      return;
+    }
+    if (!data.exercises.length) {
+      toast('Add at least one exercise to the routine', 'error');
+      return;
+    }
+    const newKey = presetKey(data.name);
+    if (!state.templates) state.templates = {};
+    if (editingTemplateKey && editingTemplateKey !== newKey) {
+      delete state.templates[editingTemplateKey];
+      // Update any schedule days referencing the old routine name
+      Object.entries(state.schedule || {}).forEach(([day, val]) => {
+        if (val && presetKey(val) === editingTemplateKey) state.schedule[day] = data.name;
+      });
+    }
+    state.templates[newKey] = {
+      name: data.name,
+      edited: true,
+      exercises: data.exercises,
+    };
+    state.hiddenPresets = (state.hiddenPresets || []).filter((k) => k !== newKey);
+    save();
+    updateExerciseList();
+    resetForm();
+    toast(`Routine “${data.name}” saved ✓`);
+    return;
+  }
+
+  const data = collectForm(false);
   if (!data.exercises.length) {
     toast('Add at least one exercise with a set', 'error');
     return;
@@ -1210,9 +1423,9 @@ function renderHistory() {
       </div>
       <ul>
         ${w.exercises.map((e) => `
-          <li>
+          <li class="${e.superset ? 'in-ss' : ''}">
             <div class="ex-info">
-              <span>${esc(e.name)}</span>
+              <span>${esc(e.name)}${e.superset ? '<span class="ss-pill">🔗</span>' : ''}</span>
               ${e.note ? `<span class="ex-note-text">${esc(e.note)}</span>` : ''}
             </div>
             <span class="sets-summary">${e.sets.map((s) => formatSet(s, isCardioEx(e))).join(', ')}</span>
@@ -1371,6 +1584,55 @@ $('#bw-list').addEventListener('click', (e) => {
   toast('Entry removed');
 });
 
+function renderMuscleChart() {
+  const el = $('#muscle-chart');
+  if (!el) return;
+  const now = new Date();
+  const cutoff = muscleRange === 'week'
+    ? startOfWeek(now)
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+
+  const counts = Object.fromEntries(MUSCLE_GROUPS.map((m) => [m, 0]));
+  let total = 0;
+  state.workouts.forEach((w) => {
+    if (parseDate(w.date) < cutoff) return;
+    w.exercises.forEach((e) => {
+      const m = classifyMuscle(e.name);
+      if (!m) return;
+      if (isCardioEx(e) && m !== 'Core') return;
+      counts[m] += e.sets.length;
+      total += e.sets.length;
+    });
+  });
+
+  if (total === 0) {
+    el.innerHTML = `<p class="muted">No sets logged ${muscleRange === 'week' ? 'this week' : 'in the last 30 days'} yet.</p>`;
+    return;
+  }
+
+  const targetMax = muscleRange === 'week' ? 16 : 50;
+  const scale = Math.max(targetMax, ...Object.values(counts));
+  const lowThresh = muscleRange === 'week' ? 6 : 20;
+  el.innerHTML = MUSCLE_GROUPS.map((m) => {
+    const n = counts[m];
+    const pct = Math.min(100, (n / scale) * 100);
+    return `
+      <div class="muscle-row">
+        <span class="muscle-name">${m}</span>
+        <div class="muscle-track"><div class="muscle-fill${n > 0 && n < lowThresh ? ' low' : ''}" style="width:${pct}%"></div></div>
+        <span class="muscle-count">${n} set${n === 1 ? '' : 's'}</span>
+      </div>`;
+  }).join('') + (muscleRange === 'week' ? '<div class="muscle-hint">Typical weekly target: 10–20 sets per muscle group.</div>' : '');
+}
+
+$('#muscle-range').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-range]');
+  if (!b) return;
+  muscleRange = b.dataset.range;
+  $$('#muscle-range button').forEach((btn) => btn.classList.toggle('active', btn.dataset.range === muscleRange));
+  renderMuscleChart();
+});
+
 function renderProgress() {
   const ws = state.workouts;
   const now = new Date();
@@ -1400,6 +1662,7 @@ function renderProgress() {
     ...(avgDur ? [[fmtDuration(avgDur), 'Avg duration']] : []),
   ].map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
 
+  renderMuscleChart();
   renderCalendar();
   renderBodyweight();
 
