@@ -495,6 +495,81 @@ svg.chart text { fill: var(--muted); font-size: 11px; }
 .hidden { display: none !important; }
 .empty { text-align: center; color: var(--muted); padding: 40px 16px; }
 
+/* Post-workout summary modal */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 10, 14, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 22px 18px 18px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  animation: pop-in 0.18s ease-out;
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.94) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.summary-badge { font-size: 2.2rem; line-height: 1; margin-bottom: 6px; }
+.modal-card h2 { margin: 0 0 2px; font-size: 1.3rem; }
+#summary-sub { font-size: 0.9rem; margin-bottom: 14px; }
+.summary-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.summary-stat {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 8px;
+}
+.summary-stat .v { font-size: 1.25rem; font-weight: 700; color: var(--accent); }
+.summary-stat .l { font-size: 0.75rem; color: var(--muted); }
+.summary-prs {
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  text-align: left;
+  font-size: 0.88rem;
+}
+.summary-prs strong { display: block; color: #facc15; margin-bottom: 4px; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.summary-prs ul { list-style: none; margin: 0; padding: 0; }
+.summary-prs li { padding: 2px 0; color: var(--text); }
+.summary-muscles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.summary-muscles:empty { display: none; }
+.muscle-pill {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.muscle-pill b { color: var(--text); }
+.summary-actions { display: flex; gap: 8px; }
+
 .toast {
   position: fixed;
   bottom: 24px;

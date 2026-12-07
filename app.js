@@ -1337,24 +1337,21 @@ $('#workout-form').addEventListener('submit', (e) => {
     else delete state.exerciseNotes[k];
   });
   const prs = findWorkoutPRs(data, editingId);
+  let savedWorkout = null;
   if (editingId) {
     const i = state.workouts.findIndex((w) => w.id === editingId);
     if (i >= 0) state.workouts[i] = { ...state.workouts[i], ...data, prs };
     toast('Workout updated ✓');
   } else {
     const duration = currentWorkoutSeconds();
-    state.workouts.push({
+    savedWorkout = {
       id: uid(),
       createdAt: Date.now(),
       ...data,
       ...(duration > 0 ? { duration } : {}),
       ...(prs.length ? { prs } : {}),
-    });
-    if (prs.length) {
-      toast(`Workout saved 💪 · 🏆 ${prs.length} new PR${prs.length === 1 ? '' : 's'}!`, 'pr');
-    } else {
-      toast('Workout saved 💪');
-    }
+    };
+    state.workouts.push(savedWorkout);
   }
   // Logging a workout with a previously removed name brings its preset back
   state.hiddenPresets = (state.hiddenPresets || []).filter((k) => k !== presetKey(data.name));
@@ -1363,6 +1360,88 @@ $('#workout-form').addEventListener('submit', (e) => {
   resetForm();
   renderBackupBanner();
   showTab('history');
+  if (savedWorkout) showWorkoutSummary(savedWorkout);
+});
+
+// ---------- Post-workout summary modal ----------
+let lastSummaryText = '';
+
+function showWorkoutSummary(w) {
+  const prs = w.prs || [];
+  const vol = workoutVolume(w);
+  const sets = setCount(w);
+  const exCount = w.exercises.length;
+
+  $('#summary-badge').textContent = prs.length ? '🏆' : '💪';
+  $('#summary-title').textContent = prs.length
+    ? `${prs.length} New PR${prs.length === 1 ? '' : 's'}!`
+    : 'Workout complete!';
+  $('#summary-sub').textContent = `${w.name} · ${fmtDate(w.date, { weekday: 'short', day: 'numeric', month: 'short' })}`;
+
+  const tiles = [
+    [sets, `Set${sets === 1 ? '' : 's'}`],
+    [exCount, `Exercise${exCount === 1 ? '' : 's'}`],
+  ];
+  if (vol > 0) tiles.push([`${fmtNum(vol)} ${state.unit}`, 'Volume']);
+  if (w.duration) tiles.push([fmtDuration(w.duration), 'Duration']);
+  else tiles.push([state.workouts.length, 'Total workouts']);
+
+  $('#summary-stats').innerHTML = tiles
+    .map(([v, l]) => `<div class="summary-stat"><div class="v">${v}</div><div class="l">${l}</div></div>`)
+    .join('');
+
+  const prBox = $('#summary-prs');
+  if (prs.length) {
+    prBox.classList.remove('hidden');
+    prBox.innerHTML = `<strong>🏆 Personal records</strong><ul>${prs.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`;
+  } else {
+    prBox.classList.add('hidden');
+    prBox.innerHTML = '';
+  }
+
+  const mCounts = new Map();
+  w.exercises.forEach((e) => {
+    const m = classifyMuscle(e.name);
+    if (m && (!isCardioEx(e) || m === 'Core')) mCounts.set(m, (mCounts.get(m) || 0) + e.sets.length);
+  });
+  $('#summary-muscles').innerHTML = [...mCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([m, n]) => `<span class="muscle-pill">${m} <b>${n}</b></span>`)
+    .join('');
+
+  const lines = [
+    `🏋️ ${w.name} (${fmtDate(w.date, { day: 'numeric', month: 'short' })})`,
+    `${exCount} exercises · ${sets} sets${vol > 0 ? ` · ${fmtNum(vol)} ${state.unit}` : ''}${w.duration ? ` · ${fmtDuration(w.duration)}` : ''}`,
+    ...w.exercises.map((e) => `• ${e.name}: ${e.sets.map((s) => formatSet(s, isCardioEx(e))).join(', ')}`),
+    ...(prs.length ? [`🏆 PRs: ${prs.join(', ')}`] : []),
+  ];
+  lastSummaryText = lines.join('\n');
+
+  $('#summary-modal').classList.remove('hidden');
+}
+
+function closeWorkoutSummary() {
+  $('#summary-modal').classList.add('hidden');
+}
+
+$('#summary-close').addEventListener('click', closeWorkoutSummary);
+$('#summary-modal').addEventListener('click', (e) => {
+  if (e.target === $('#summary-modal')) closeWorkoutSummary();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#summary-modal').classList.contains('hidden')) closeWorkoutSummary();
+});
+$('#summary-share').addEventListener('click', async () => {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(lastSummaryText);
+      toast('Summary copied to clipboard ✓');
+    } else if (navigator.share) {
+      await navigator.share({ text: lastSummaryText });
+    }
+  } catch (_) {
+    toast('Could not copy summary', 'error');
+  }
 });
 
 // ---------- Exercise autocomplete ----------

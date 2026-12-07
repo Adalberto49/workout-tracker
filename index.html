@@ -256,6 +256,21 @@
     </div>
   </div>
 
+  <div id="summary-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="summary-title">
+    <div class="modal-card">
+      <div class="summary-badge" id="summary-badge">💪</div>
+      <h2 id="summary-title">Workout complete!</h2>
+      <div id="summary-sub" class="muted"></div>
+      <div id="summary-stats" class="summary-stats"></div>
+      <div id="summary-prs" class="summary-prs hidden"></div>
+      <div id="summary-muscles" class="summary-muscles"></div>
+      <div class="summary-actions">
+        <button type="button" id="summary-share" class="btn secondary">Copy summary</button>
+        <button type="button" id="summary-close" class="btn primary grow">Done</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
