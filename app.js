@@ -16,9 +16,11 @@ let formMode = 'new'; // 'new' | 'copy' | 'edit'
 function load() {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (data && Array.isArray(data.workouts)) return { unit: 'kg', ...data };
+    if (data && Array.isArray(data.workouts)) {
+      return { unit: 'kg', restSeconds: 90, restSound: true, ...data };
+    }
   } catch (_) { /* ignore */ }
-  return { workouts: [], unit: 'kg' };
+  return { workouts: [], unit: 'kg', restSeconds: 90, restSound: true };
 }
 function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
 
@@ -58,15 +60,285 @@ function sortedWorkouts() {
   return [...state.workouts].sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
 }
 function epley1RM(weight, reps) { return reps > 0 ? weight * (1 + reps / 30) : 0; }
+function fmtClock(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
+}
+function fmtDuration(sec) {
+  if (!sec || sec <= 0) return '';
+  const m = Math.round(sec / 60);
+  if (m < 1) return '< 1 min';
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return rem ? `${h}h ${rem}m` : `${h}h`;
+}
 
 let toastTimer;
-function toast(msg, isError = false) {
+function toast(msg, type = '') {
   const t = $('#toast');
   t.textContent = msg;
-  t.classList.toggle('error', isError);
+  const kind = type === true ? 'error' : (type || '');
+  t.classList.toggle('error', kind === 'error');
+  t.classList.toggle('pr', kind === 'pr');
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => t.classList.remove('show'), kind === 'pr' ? 3200 : 2200);
+}
+
+// ---------- Workout timer ----------
+let workoutStartMs = null;
+let workoutElapsedSec = 0;
+let workoutTick = null;
+
+function currentWorkoutSeconds() {
+  if (workoutStartMs !== null) {
+    return workoutElapsedSec + Math.floor((Date.now() - workoutStartMs) / 1000);
+  }
+  return workoutElapsedSec;
+}
+
+function renderWorkoutClock() {
+  const running = workoutStartMs !== null;
+  const sec = currentWorkoutSeconds();
+  const btn = $('#start-workout');
+  const clock = $('#workout-clock');
+  if (editingId) {
+    btn.classList.add('hidden');
+    clock.classList.add('hidden');
+    return;
+  }
+  btn.classList.remove('hidden');
+  if (running) {
+    btn.textContent = '⏸ Pause';
+    clock.classList.remove('hidden');
+    $('#workout-clock-time').textContent = fmtClock(sec);
+  } else if (sec > 0) {
+    btn.textContent = '▶ Resume';
+    clock.classList.remove('hidden');
+    $('#workout-clock-time').textContent = fmtClock(sec);
+  } else {
+    btn.textContent = '▶ Start workout';
+    clock.classList.add('hidden');
+  }
+}
+
+function startWorkoutTimer() {
+  if (editingId || workoutStartMs !== null) return;
+  workoutStartMs = Date.now();
+  clearInterval(workoutTick);
+  workoutTick = setInterval(renderWorkoutClock, 1000);
+  renderWorkoutClock();
+}
+
+function pauseWorkoutTimer() {
+  if (workoutStartMs === null) return;
+  workoutElapsedSec = currentWorkoutSeconds();
+  workoutStartMs = null;
+  clearInterval(workoutTick);
+  workoutTick = null;
+  renderWorkoutClock();
+}
+
+function resetWorkoutTimer() {
+  workoutStartMs = null;
+  workoutElapsedSec = 0;
+  clearInterval(workoutTick);
+  workoutTick = null;
+  renderWorkoutClock();
+}
+
+$('#start-workout').addEventListener('click', () => {
+  if (workoutStartMs !== null) pauseWorkoutTimer();
+  else startWorkoutTimer();
+});
+
+// ---------- Rest timer ----------
+let restEndMs = 0;
+let restTotalSec = 0;
+let restTick = null;
+let restHideTimeout = null;
+let audioCtx = null;
+
+function playRestBeep() {
+  if (!state.restSound) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    [0, 0.22].forEach((offset) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      const t = audioCtx.currentTime + offset;
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 0.17);
+    });
+  } catch (_) { /* ignore audio errors */ }
+}
+
+function startRestTimer(seconds = state.restSeconds) {
+  if (!seconds || seconds <= 0) return;
+  clearInterval(restTick);
+  clearTimeout(restHideTimeout);
+  restTotalSec = seconds;
+  restEndMs = Date.now() + seconds * 1000;
+  $('#rest-bar').classList.remove('hidden', 'finished');
+  $('#rest-label').textContent = 'Rest';
+  document.body.classList.add('rest-active');
+  updateRestTimer();
+  restTick = setInterval(updateRestTimer, 250);
+}
+
+function updateRestTimer() {
+  const remMs = restEndMs - Date.now();
+  if (remMs <= 0) {
+    clearInterval(restTick);
+    restTick = null;
+    $('#rest-time').textContent = '0:00';
+    $('#rest-progress').style.width = '0%';
+    $('#rest-label').textContent = 'Rest done!';
+    $('#rest-bar').classList.add('finished');
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    playRestBeep();
+    restHideTimeout = setTimeout(stopRestTimer, 3500);
+    return;
+  }
+  const remSec = Math.ceil(remMs / 1000);
+  $('#rest-time').textContent = fmtClock(remSec);
+  const pct = Math.max(0, Math.min(100, (remMs / (restTotalSec * 1000)) * 100));
+  $('#rest-progress').style.width = `${pct}%`;
+}
+
+function adjustRestTimer(deltaSec) {
+  if (!restEndMs) return;
+  const now = Date.now();
+  restEndMs = Math.max(now + 1000, restEndMs + deltaSec * 1000);
+  restTotalSec = Math.max(restTotalSec, Math.ceil((restEndMs - now) / 1000));
+  $('#rest-bar').classList.remove('finished');
+  $('#rest-label').textContent = 'Rest';
+  clearTimeout(restHideTimeout);
+  if (!restTick) restTick = setInterval(updateRestTimer, 250);
+  updateRestTimer();
+}
+
+function stopRestTimer() {
+  clearInterval(restTick);
+  clearTimeout(restHideTimeout);
+  restTick = null;
+  restEndMs = 0;
+  $('#rest-bar').classList.add('hidden');
+  $('#rest-bar').classList.remove('finished');
+  document.body.classList.remove('rest-active');
+}
+
+$('#rest-bar').addEventListener('click', (e) => {
+  const adj = e.target.closest('[data-rest]');
+  if (adj) { adjustRestTimer(parseInt(adj.dataset.rest, 10)); return; }
+  if (e.target.closest('#rest-skip') || $('#rest-bar').classList.contains('finished')) {
+    stopRestTimer();
+  }
+});
+
+// ---------- Personal records & smart suggestions ----------
+function getExerciseBests(name, excludeId = editingId) {
+  const key = name.trim().toLowerCase();
+  if (!key) return null;
+  let bestWeight = 0, best1RM = 0, bestReps = 0, sessions = 0;
+  state.workouts.forEach((w) => {
+    if (w.id === excludeId) return;
+    w.exercises.forEach((e) => {
+      if (e.name.trim().toLowerCase() !== key) return;
+      sessions++;
+      e.sets.forEach((s) => {
+        bestWeight = Math.max(bestWeight, s.weight);
+        bestReps = Math.max(bestReps, s.reps);
+        best1RM = Math.max(best1RM, epley1RM(s.weight, s.reps));
+      });
+    });
+  });
+  return sessions > 0 ? { bestWeight, best1RM, bestReps, sessions } : null;
+}
+
+function isSetPR(name, weight, reps, excludeId = editingId) {
+  if (reps <= 0 && weight <= 0) return null;
+  const best = getExerciseBests(name, excludeId);
+  if (!best) return null; // need a prior session to beat
+  if (weight > 0) {
+    if (weight > best.bestWeight) return { type: 'weight', label: `${fmtNum(weight)} ${state.unit}` };
+    const est = epley1RM(weight, reps);
+    if (est > best.best1RM + 0.05) return { type: '1rm', label: `${fmtNum(weight)}×${reps} (est. 1RM ${fmtNum(est)} ${state.unit})` };
+  } else if (best.bestWeight === 0 && reps > best.bestReps) {
+    return { type: 'reps', label: `${reps} reps` };
+  }
+  return null;
+}
+
+function computeSuggestion(lastExercise) {
+  const sets = lastExercise.sets.filter((s) => s.reps > 0 || s.weight > 0);
+  if (!sets.length) return null;
+  const maxWeight = Math.max(...sets.map((s) => s.weight));
+  if (maxWeight > 0) {
+    const working = sets.filter((s) => s.weight === maxWeight);
+    const minReps = Math.min(...working.map((s) => s.reps));
+    const maxReps = Math.max(...working.map((s) => s.reps));
+    const step = state.unit === 'lb' ? 5 : 2.5;
+    // If all working sets hit the same reps (or stayed at 8+), suggest adding weight
+    if ((working.length >= 2 && minReps === maxReps && minReps >= 5) || (working.length === 1 && minReps >= 8) || minReps >= 10) {
+      const nextWeight = Math.round((maxWeight + step) * 10) / 10;
+      return {
+        label: `Try ${fmtNum(nextWeight)} ${state.unit} (+${step})`,
+        weight: nextWeight,
+        reps: null,
+      };
+    }
+    // Otherwise suggest matching the top reps across sets
+    const targetReps = maxReps > minReps ? maxReps : minReps + 1;
+    return {
+      label: `Try ${fmtNum(maxWeight)} ${state.unit} × ${targetReps}`,
+      weight: maxWeight,
+      reps: targetReps,
+    };
+  }
+  // Bodyweight: suggest +1 rep
+  const topReps = Math.max(...sets.map((s) => s.reps));
+  return {
+    label: `Try ${topReps + 1} reps (+1)`,
+    weight: null,
+    reps: topReps + 1,
+  };
+}
+
+function findWorkoutPRs(data, excludeId = editingId) {
+  const prs = [];
+  data.exercises.forEach((e) => {
+    const best = getExerciseBests(e.name, excludeId);
+    if (!best) return;
+    let maxW = 0, max1RM = 0, maxR = 0;
+    e.sets.forEach((s) => {
+      maxW = Math.max(maxW, s.weight);
+      maxR = Math.max(maxR, s.reps);
+      max1RM = Math.max(max1RM, epley1RM(s.weight, s.reps));
+    });
+    if (maxW > 0) {
+      if (maxW > best.bestWeight) prs.push(`${e.name} (${fmtNum(maxW)} ${state.unit})`);
+      else if (max1RM > best.best1RM + 0.05) prs.push(`${e.name} (est. 1RM)`);
+    } else if (best.bestWeight === 0 && maxR > best.bestReps) {
+      prs.push(`${e.name} (${maxR} reps)`);
+    }
+  });
+  return prs;
 }
 
 // ---------- Tabs ----------
@@ -93,14 +365,15 @@ function addExerciseRow(ex = { name: '', sets: [{}] }) {
     const last = setsEl.lastElementChild;
     addSetRow(setsEl, last ? { weight: $('.weight', last).value, reps: $('.reps', last).value } : {});
   });
-  $('.remove-ex', card).addEventListener('click', () => card.remove());
-  $('.ex-name', card).addEventListener('input', () => updateLastTime(card));
+  $('.remove-ex', card).addEventListener('click', () => { card.remove(); updateSetProgress(); });
+  $('.ex-name', card).addEventListener('input', () => { updateLastTime(card); refreshCardPRs(card); });
   $('#exercises').appendChild(card);
   updateLastTime(card);
+  updateSetProgress();
   return card;
 }
 
-// Shows "Last time: 60×8, 60×8" under an exercise so you know what to beat
+// Shows "Last time: 60×8, 60×8" + smart suggestion button under an exercise
 function updateLastTime(card) {
   const name = $('.ex-name', card).value.trim().toLowerCase();
   const el = $('.last-time', card);
@@ -110,11 +383,56 @@ function updateLastTime(card) {
     const ex = w.exercises.find((e) => e.name.trim().toLowerCase() === name);
     if (ex) {
       const sets = ex.sets.map((s) => (s.weight ? `${fmtNum(s.weight)}×${s.reps}` : `${s.reps} reps`)).join(', ');
-      el.innerHTML = `Last time (${relDate(w.date)}): <b>${esc(sets)}</b>`;
+      const sug = computeSuggestion(ex);
+      el.innerHTML = `<span>Last time (${relDate(w.date)}): <b>${esc(sets)}</b></span>`
+        + (sug ? `<button type="button" class="suggest-btn">💡 ${esc(sug.label)}</button>` : '');
+      if (sug) {
+        $('.suggest-btn', el).addEventListener('click', () => {
+          const targets = $$('.set:not(.done)', card);
+          const rows = targets.length ? targets : $$('.set', card);
+          rows.forEach((r) => {
+            if (sug.weight !== null) $('.weight', r).value = sug.weight;
+            if (sug.reps !== null) $('.reps', r).value = sug.reps;
+          });
+          refreshCardPRs(card);
+          toast(`Applied: ${sug.label}`);
+        });
+      }
       return;
     }
   }
   el.innerHTML = '';
+}
+
+function updateSetProgress() {
+  const all = $$('#exercises .set');
+  const done = $$('#exercises .set.done');
+  const el = $('#set-progress');
+  if (!el) return;
+  el.textContent = done.length > 0 ? `${done.length} / ${all.length} sets done` : '';
+}
+
+function refreshSetPR(row, notify = false) {
+  const card = row.closest('.exercise');
+  if (!card) return;
+  const name = $('.ex-name', card).value.trim();
+  const weight = parseFloat($('.weight', row).value) || 0;
+  const reps = parseInt($('.reps', row).value, 10) || 0;
+  const pr = row.classList.contains('done') ? isSetPR(name, weight, reps) : null;
+  row.classList.toggle('pr', !!pr);
+  const numEl = $('.set-num', row);
+  if (pr) {
+    numEl.textContent = '🏆';
+    numEl.title = `Personal record: ${pr.label}`;
+    if (notify) toast(`🏆 New ${name} PR! ${pr.label}`, 'pr');
+  } else {
+    numEl.title = '';
+    renumber(row.parentElement);
+  }
+}
+
+function refreshCardPRs(card) {
+  $$('.set', card).forEach((r) => refreshSetPR(r, false));
 }
 
 function relDate(iso) {
@@ -191,16 +509,47 @@ function addSetRow(setsEl, s = {}) {
     <input class="weight" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-label="Weight">
     <span class="x">×</span>
     <input class="reps" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="Reps">
+    <button type="button" class="done-btn" aria-label="Mark set done" aria-pressed="false">✓</button>
     <button type="button" class="icon remove-set" aria-label="Remove set">✕</button>`;
   $('.weight', row).value = s.weight ?? '';
   $('.reps', row).value = s.reps ?? '';
-  $('.remove-set', row).addEventListener('click', () => { row.remove(); renumber(setsEl); });
+
+  const doneBtn = $('.done-btn', row);
+  doneBtn.addEventListener('click', () => {
+    const nowDone = !row.classList.contains('done');
+    row.classList.toggle('done', nowDone);
+    doneBtn.setAttribute('aria-pressed', String(nowDone));
+    if (nowDone) {
+      if (!editingId && workoutStartMs === null) startWorkoutTimer();
+      refreshSetPR(row, true);
+      if (state.restSeconds > 0) startRestTimer(state.restSeconds);
+    } else {
+      refreshSetPR(row, false);
+    }
+    updateSetProgress();
+  });
+
+  ['.weight', '.reps'].forEach((sel) => {
+    $(sel, row).addEventListener('input', () => {
+      if (row.classList.contains('done')) refreshSetPR(row, false);
+    });
+  });
+
+  $('.remove-set', row).addEventListener('click', () => {
+    row.remove();
+    renumber(setsEl);
+    updateSetProgress();
+  });
   setsEl.appendChild(row);
   renumber(setsEl);
+  updateSetProgress();
 }
 
 function renumber(setsEl) {
-  [...setsEl.children].forEach((r, i) => { $('.set-num', r).textContent = i + 1; });
+  if (!setsEl) return;
+  [...setsEl.children].forEach((r, i) => {
+    if (!r.classList.contains('pr')) $('.set-num', r).textContent = i + 1;
+  });
 }
 
 function collectForm() {
@@ -225,6 +574,8 @@ function collectForm() {
 function resetForm() {
   editingId = null;
   formMode = 'new';
+  resetWorkoutTimer();
+  stopRestTimer();
   $('#workout-form').reset();
   $('#w-date').value = today();
   $('#exercises').innerHTML = '';
@@ -233,11 +584,14 @@ function resetForm() {
   $('#save-btn').textContent = 'Save workout';
   $('#cancel-edit').classList.add('hidden');
   renderPresets();
+  updateSetProgress();
 }
 
 function loadIntoForm(w, asCopy) {
   editingId = asCopy ? null : w.id;
   formMode = asCopy ? 'copy' : 'edit';
+  resetWorkoutTimer();
+  stopRestTimer();
   $('#w-name').value = w.name;
   $('#w-date').value = asCopy ? today() : w.date;
   $('#w-notes').value = asCopy ? '' : (w.notes || '');
@@ -249,7 +603,11 @@ function loadIntoForm(w, asCopy) {
   $('#cancel-edit').classList.remove('hidden');
   showTab('log');
   renderPresets();
-  if (asCopy) toast('Loaded last session — adjust the numbers and save');
+  updateSetProgress();
+  if (asCopy) {
+    startWorkoutTimer();
+    toast('Loaded last session — tick sets as you go');
+  }
 }
 
 $('#add-exercise').addEventListener('click', () => {
@@ -262,16 +620,28 @@ $('#workout-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const data = collectForm();
   if (!data.exercises.length) {
-    toast('Add at least one exercise with a set', true);
+    toast('Add at least one exercise with a set', 'error');
     return;
   }
+  const prs = findWorkoutPRs(data, editingId);
   if (editingId) {
     const i = state.workouts.findIndex((w) => w.id === editingId);
-    if (i >= 0) state.workouts[i] = { ...state.workouts[i], ...data };
+    if (i >= 0) state.workouts[i] = { ...state.workouts[i], ...data, prs };
     toast('Workout updated ✓');
   } else {
-    state.workouts.push({ id: uid(), createdAt: Date.now(), ...data });
-    toast('Workout saved 💪');
+    const duration = currentWorkoutSeconds();
+    state.workouts.push({
+      id: uid(),
+      createdAt: Date.now(),
+      ...data,
+      ...(duration > 0 ? { duration } : {}),
+      ...(prs.length ? { prs } : {}),
+    });
+    if (prs.length) {
+      toast(`Workout saved 💪 · 🏆 ${prs.length} new PR${prs.length === 1 ? '' : 's'}!`, 'pr');
+    } else {
+      toast('Workout saved 💪');
+    }
   }
   // Logging a workout with a previously removed name brings its preset back
   state.hiddenPresets = (state.hiddenPresets || []).filter((k) => k !== presetKey(data.name));
@@ -329,6 +699,8 @@ function renderHistory() {
         <span>${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'}</span>
         <span>${setCount(w)} sets</span>
         <span>${fmtNum(workoutVolume(w))} ${state.unit} volume</span>
+        ${w.duration ? `<span>⏱ ${fmtDuration(w.duration)}</span>` : ''}
+        ${w.prs && w.prs.length ? `<span class="pr-badge" title="${esc(w.prs.join(', '))}">🏆 ${w.prs.length} PR${w.prs.length === 1 ? '' : 's'}</span>` : ''}
       </div>
       <ul>
         ${w.exercises.map((e) => `
@@ -377,12 +749,16 @@ function renderProgress() {
   if (!weekKeys.has(toISODate(cursor))) cursor.setDate(cursor.getDate() - 7);
   while (weekKeys.has(toISODate(cursor))) { streak++; cursor.setDate(cursor.getDate() - 7); }
 
+  const timed = ws.filter((w) => w.duration > 0);
+  const avgDur = timed.length ? timed.reduce((s, w) => s + w.duration, 0) / timed.length : 0;
+
   $('#stats').innerHTML = [
     [ws.length, 'Total workouts'],
     [thisWeek, 'This week'],
     [last30, 'Last 30 days'],
     [`${streak} wk`, 'Weekly streak'],
     [`${fmtNum(totalVol)}`, `Total volume (${state.unit})`],
+    ...(avgDur ? [[fmtDuration(avgDur), 'Avg duration']] : []),
   ].map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
 
   // Weekly bars
@@ -489,6 +865,8 @@ function lineChart(points, unit) {
 // ---------- Settings ----------
 function renderSettings() {
   $$('#unit-toggle button').forEach((b) => b.classList.toggle('active', b.dataset.unit === state.unit));
+  $('#rest-select').value = String(state.restSeconds ?? 90);
+  $('#sound-toggle').checked = state.restSound !== false;
 }
 $('#unit-toggle').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -496,8 +874,21 @@ $('#unit-toggle').addEventListener('click', (e) => {
   state.unit = b.dataset.unit;
   save();
   $$('.unit-label').forEach((el) => { el.textContent = state.unit; });
+  $$('#exercises .exercise').forEach((card) => updateLastTime(card));
   renderSettings();
   toast(`Unit set to ${state.unit}`);
+});
+
+$('#rest-select').addEventListener('change', (e) => {
+  state.restSeconds = parseInt(e.target.value, 10) || 0;
+  save();
+  toast(state.restSeconds ? `Rest timer set to ${fmtClock(state.restSeconds)}` : 'Rest timer turned off');
+});
+
+$('#sound-toggle').addEventListener('change', (e) => {
+  state.restSound = e.target.checked;
+  save();
+  if (state.restSound) playRestBeep();
 });
 
 $('#export-btn').addEventListener('click', () => {

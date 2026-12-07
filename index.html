@@ -35,6 +35,11 @@
           <h2 id="form-title">New workout</h2>
           <button type="button" id="cancel-edit" class="btn ghost hidden">Cancel edit</button>
         </div>
+        <div class="session-bar">
+          <button type="button" id="start-workout" class="btn secondary small">▶ Start workout</button>
+          <span id="workout-clock" class="workout-clock hidden">⏱ <b id="workout-clock-time">0:00</b></span>
+          <span id="set-progress" class="muted"></span>
+        </div>
         <div class="row">
           <label class="field grow">
             <span>Workout name</span>
@@ -98,6 +103,31 @@
         </div>
       </div>
       <div class="card">
+        <h3>Rest timer</h3>
+        <p class="muted">Starts automatically when you tick off a set.</p>
+        <div class="row wrap settings-row">
+          <label class="field">
+            <span>Rest length</span>
+            <select id="rest-select">
+              <option value="0">Off</option>
+              <option value="30">0:30</option>
+              <option value="45">0:45</option>
+              <option value="60">1:00</option>
+              <option value="90">1:30</option>
+              <option value="120">2:00</option>
+              <option value="150">2:30</option>
+              <option value="180">3:00</option>
+              <option value="240">4:00</option>
+              <option value="300">5:00</option>
+            </select>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="sound-toggle" />
+            <span>Beep when rest is over</span>
+          </label>
+        </div>
+      </div>
+      <div class="card">
         <h3>Your data</h3>
         <p class="muted">Data is stored locally in this browser. Export a backup to keep it safe or move it to another device.</p>
         <div class="row wrap">
@@ -121,11 +151,24 @@
         <button type="button" class="icon remove-ex" aria-label="Remove exercise">🗑</button>
       </div>
       <div class="last-time"></div>
-      <div class="set-labels"><span>Set</span><span class="unit-label">kg</span><span></span><span>Reps</span><span></span></div>
+      <div class="set-labels"><span>Set</span><span class="unit-label">kg</span><span></span><span>Reps</span><span>Done</span><span></span></div>
       <div class="sets"></div>
       <button type="button" class="btn ghost add-set">+ Add set</button>
     </div>
   </template>
+
+  <div id="rest-bar" class="rest-bar hidden" role="timer" aria-live="polite">
+    <div id="rest-progress" class="rest-progress"></div>
+    <div class="rest-content">
+      <span id="rest-label" class="rest-label">Rest</span>
+      <strong id="rest-time" class="rest-time">1:30</strong>
+      <div class="rest-actions">
+        <button type="button" data-rest="-15" aria-label="15 seconds less">−15</button>
+        <button type="button" data-rest="15" aria-label="15 seconds more">+15</button>
+        <button type="button" id="rest-skip">Skip</button>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
