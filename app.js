@@ -8,8 +8,128 @@ const DEFAULT_EXERCISES = [
   'Bench Press', 'Incline Bench Press', 'Squat', 'Front Squat', 'Deadlift', 'Romanian Deadlift',
   'Overhead Press', 'Barbell Row', 'Pull-up', 'Chin-up', 'Push-up', 'Dip', 'Lunge',
   'Bicep Curl', 'Tricep Extension', 'Leg Press', 'Leg Curl', 'Leg Extension',
-  'Lat Pulldown', 'Seated Cable Row', 'Lateral Raise', 'Calf Raise', 'Hip Thrust', 'Plank',
+  'Lat Pulldown', 'Seated Cable Row', 'Lateral Raise', 'Calf Raise', 'Hip Thrust',
+  'Plank', 'Running', 'Cycling', 'Rowing', 'Incline Walk', 'Jump Rope', 'Stairmaster', 'Dead Hang',
 ];
+const CARDIO_NAMES = new Set([
+  'plank', 'side plank', 'running', 'run', 'cycling', 'bike', 'rowing', 'row',
+  'walking', 'walk', 'incline walk', 'swimming', 'swim', 'stairmaster',
+  'elliptical', 'jump rope', 'dead hang', 'wall sit', 'treadmill', 'hiit', 'cardio',
+]);
+const WEEKDAYS = [
+  { d: 1, short: 'Mon', full: 'Monday' },
+  { d: 2, short: 'Tue', full: 'Tuesday' },
+  { d: 3, short: 'Wed', full: 'Wednesday' },
+  { d: 4, short: 'Thu', full: 'Thursday' },
+  { d: 5, short: 'Fri', full: 'Friday' },
+  { d: 6, short: 'Sat', full: 'Saturday' },
+  { d: 0, short: 'Sun', full: 'Sunday' },
+];
+const mkSets = (n, reps) => Array.from({ length: n }, () => ({ weight: '', reps }));
+const STARTER_SPLITS = {
+  ppl: {
+    label: 'Push / Pull / Legs',
+    schedule: { 1: 'Push', 2: 'Pull', 3: 'Legs', 5: 'Push', 6: 'Pull' },
+    templates: {
+      Push: [
+        { name: 'Bench Press', sets: mkSets(3, 8) },
+        { name: 'Incline Bench Press', sets: mkSets(3, 10) },
+        { name: 'Overhead Press', sets: mkSets(3, 8) },
+        { name: 'Lateral Raise', sets: mkSets(3, 12) },
+        { name: 'Tricep Extension', sets: mkSets(3, 12) },
+      ],
+      Pull: [
+        { name: 'Pull-up', sets: mkSets(3, 8) },
+        { name: 'Barbell Row', sets: mkSets(3, 8) },
+        { name: 'Lat Pulldown', sets: mkSets(3, 10) },
+        { name: 'Seated Cable Row', sets: mkSets(3, 10) },
+        { name: 'Bicep Curl', sets: mkSets(3, 12) },
+      ],
+      Legs: [
+        { name: 'Squat', sets: mkSets(3, 8) },
+        { name: 'Romanian Deadlift', sets: mkSets(3, 8) },
+        { name: 'Leg Press', sets: mkSets(3, 10) },
+        { name: 'Leg Curl', sets: mkSets(3, 12) },
+        { name: 'Calf Raise', sets: mkSets(3, 15) },
+      ],
+    },
+  },
+  ul: {
+    label: 'Upper / Lower',
+    schedule: { 1: 'Upper', 2: 'Lower', 4: 'Upper', 5: 'Lower' },
+    templates: {
+      Upper: [
+        { name: 'Bench Press', sets: mkSets(3, 8) },
+        { name: 'Barbell Row', sets: mkSets(3, 8) },
+        { name: 'Overhead Press', sets: mkSets(3, 10) },
+        { name: 'Lat Pulldown', sets: mkSets(3, 10) },
+        { name: 'Bicep Curl', sets: mkSets(3, 12) },
+        { name: 'Tricep Extension', sets: mkSets(3, 12) },
+      ],
+      Lower: [
+        { name: 'Squat', sets: mkSets(3, 8) },
+        { name: 'Romanian Deadlift', sets: mkSets(3, 8) },
+        { name: 'Lunge', sets: mkSets(3, 10) },
+        { name: 'Leg Curl', sets: mkSets(3, 12) },
+        { name: 'Calf Raise', sets: mkSets(3, 15) },
+      ],
+    },
+  },
+  fb: {
+    label: 'Full Body (3×)',
+    schedule: { 1: 'Full Body A', 3: 'Full Body B', 5: 'Full Body A' },
+    templates: {
+      'Full Body A': [
+        { name: 'Squat', sets: mkSets(3, 8) },
+        { name: 'Bench Press', sets: mkSets(3, 8) },
+        { name: 'Barbell Row', sets: mkSets(3, 8) },
+        { name: 'Lateral Raise', sets: mkSets(3, 12) },
+        { name: 'Plank', type: 'cardio', sets: [{ weight: 1, reps: '' }, { weight: 1, reps: '' }] },
+      ],
+      'Full Body B': [
+        { name: 'Deadlift', sets: mkSets(3, 5) },
+        { name: 'Overhead Press', sets: mkSets(3, 8) },
+        { name: 'Lat Pulldown', sets: mkSets(3, 10) },
+        { name: 'Lunge', sets: mkSets(3, 10) },
+        { name: 'Bicep Curl', sets: mkSets(3, 12) },
+      ],
+    },
+  },
+  bro: {
+    label: '5-Day Split',
+    schedule: { 1: 'Chest', 2: 'Back', 3: 'Legs', 4: 'Shoulders', 5: 'Arms' },
+    templates: {
+      Chest: [
+        { name: 'Bench Press', sets: mkSets(4, 8) },
+        { name: 'Incline Bench Press', sets: mkSets(3, 10) },
+        { name: 'Dip', sets: mkSets(3, 10) },
+        { name: 'Push-up', sets: mkSets(3, 15) },
+      ],
+      Back: [
+        { name: 'Deadlift', sets: mkSets(3, 5) },
+        { name: 'Pull-up', sets: mkSets(3, 8) },
+        { name: 'Barbell Row', sets: mkSets(3, 10) },
+        { name: 'Seated Cable Row', sets: mkSets(3, 12) },
+      ],
+      Legs: [
+        { name: 'Squat', sets: mkSets(4, 8) },
+        { name: 'Leg Press', sets: mkSets(3, 10) },
+        { name: 'Leg Extension', sets: mkSets(3, 12) },
+        { name: 'Leg Curl', sets: mkSets(3, 12) },
+        { name: 'Calf Raise', sets: mkSets(3, 15) },
+      ],
+      Shoulders: [
+        { name: 'Overhead Press', sets: mkSets(4, 8) },
+        { name: 'Lateral Raise', sets: mkSets(4, 12) },
+      ],
+      Arms: [
+        { name: 'Bicep Curl', sets: mkSets(4, 10) },
+        { name: 'Tricep Extension', sets: mkSets(4, 10) },
+        { name: 'Dip', sets: mkSets(3, 12) },
+      ],
+    },
+  },
+};
 
 // ---------- State ----------
 let state = load();
@@ -26,11 +146,24 @@ function load() {
         restSound: true,
         exerciseRest: {},
         exerciseNotes: {},
+        schedule: {},
+        templates: {},
+        bodyweight: [],
         ...data,
       };
     }
   } catch (_) { /* ignore */ }
-  return { unit: 'kg', restSeconds: 90, restSound: true, exerciseRest: {}, exerciseNotes: {} };
+  return {
+    workouts: [],
+    unit: 'kg',
+    restSeconds: 90,
+    restSound: true,
+    exerciseRest: {},
+    exerciseNotes: {},
+    schedule: {},
+    templates: {},
+    bodyweight: [],
+  };
 }
 function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
 
@@ -62,8 +195,21 @@ function startOfWeek(d) {
   x.setDate(x.getDate() - day);
   return x;
 }
+const distUnit = () => (state.unit === 'lb' ? 'mi' : 'km');
+const isCardioEx = (e) => e && e.type === 'cardio';
+function formatSet(s, cardio = false) {
+  if (cardio) {
+    const parts = [];
+    if (s.weight > 0) parts.push(`${fmtNum(s.weight)} min`);
+    if (s.reps > 0) parts.push(`${fmtNum(s.reps)} ${distUnit()}`);
+    return parts.join(' · ') || '0 min';
+  }
+  return s.weight ? `${fmtNum(s.weight)}×${s.reps}` : `${s.reps} reps`;
+}
 function workoutVolume(w) {
-  return w.exercises.reduce((sum, e) => sum + e.sets.reduce((s, set) => s + set.weight * set.reps, 0), 0);
+  return w.exercises.reduce((sum, e) => (
+    isCardioEx(e) ? sum : sum + e.sets.reduce((s, set) => s + set.weight * set.reps, 0)
+  ), 0);
 }
 function setCount(w) { return w.exercises.reduce((s, e) => s + e.sets.length, 0); }
 function sortedWorkouts() {
@@ -283,10 +429,15 @@ function getExerciseBests(name, excludeId = editingId) {
   return sessions > 0 ? { bestWeight, best1RM, bestReps, sessions } : null;
 }
 
-function isSetPR(name, weight, reps, excludeId = editingId) {
+function isSetPR(name, weight, reps, excludeId = editingId, cardio = false) {
   if (reps <= 0 && weight <= 0) return null;
   const best = getExerciseBests(name, excludeId);
   if (!best) return null; // need a prior session to beat
+  if (cardio) {
+    if (reps > 0 && reps > best.bestReps) return { type: 'dist', label: `${fmtNum(reps)} ${distUnit()}` };
+    if (weight > 0 && weight > best.bestWeight) return { type: 'time', label: `${fmtNum(weight)} min` };
+    return null;
+  }
   if (weight > 0) {
     if (weight > best.bestWeight) return { type: 'weight', label: `${fmtNum(weight)} ${state.unit}` };
     const est = epley1RM(weight, reps);
@@ -300,6 +451,17 @@ function isSetPR(name, weight, reps, excludeId = editingId) {
 function computeSuggestion(lastExercise) {
   const sets = lastExercise.sets.filter((s) => s.reps > 0 || s.weight > 0);
   if (!sets.length) return null;
+  if (isCardioEx(lastExercise)) {
+    const maxDist = Math.max(...sets.map((s) => s.reps));
+    const maxMin = Math.max(...sets.map((s) => s.weight));
+    if (maxDist > 0) {
+      const nextDist = Math.round((maxDist + 0.5) * 10) / 10;
+      return { label: `Try ${fmtNum(nextDist)} ${distUnit()} (+0.5)`, weight: null, reps: nextDist };
+    }
+    const stepMin = maxMin >= 10 ? 2 : 0.5;
+    const nextMin = Math.round((maxMin + stepMin) * 10) / 10;
+    return { label: `Try ${fmtNum(nextMin)} min (+${stepMin})`, weight: nextMin, reps: null };
+  }
   const maxWeight = Math.max(...sets.map((s) => s.weight));
   if (maxWeight > 0) {
     const working = sets.filter((s) => s.weight === maxWeight);
@@ -343,7 +505,10 @@ function findWorkoutPRs(data, excludeId = editingId) {
       maxR = Math.max(maxR, s.reps);
       max1RM = Math.max(max1RM, epley1RM(s.weight, s.reps));
     });
-    if (maxW > 0) {
+    if (isCardioEx(e)) {
+      if (maxR > 0 && maxR > best.bestReps) prs.push(`${e.name} (${fmtNum(maxR)} ${distUnit()})`);
+      else if (maxW > 0 && maxW > best.bestWeight) prs.push(`${e.name} (${fmtNum(maxW)} min)`);
+    } else if (maxW > 0) {
       if (maxW > best.bestWeight) prs.push(`${e.name} (${fmtNum(maxW)} ${state.unit})`);
       else if (max1RM > best.best1RM + 0.05) prs.push(`${e.name} (est. 1RM)`);
     } else if (best.bestWeight === 0 && maxR > best.bestReps) {
@@ -377,10 +542,33 @@ function getExerciseRest(card) {
   return state.restSeconds;
 }
 
+function applyExerciseType(card) {
+  const typeSel = $('.ex-type', card);
+  const cardio = typeSel.value === 'cardio';
+  typeSel.classList.toggle('cardio-on', cardio);
+  $('.col1-label', card).textContent = cardio ? 'Min' : state.unit;
+  $('.col2-label', card).textContent = cardio ? distUnit() : 'Reps';
+  $$('.set', card).forEach((r) => {
+    $('.x', r).textContent = cardio ? '·' : '×';
+    const wIn = $('.weight', r);
+    const rIn = $('.reps', r);
+    wIn.setAttribute('aria-label', cardio ? 'Minutes' : 'Weight');
+    rIn.setAttribute('aria-label', cardio ? 'Distance' : 'Reps');
+    rIn.setAttribute('inputmode', cardio ? 'decimal' : 'numeric');
+    rIn.step = cardio ? 'any' : '1';
+    rIn.placeholder = cardio ? 'opt' : '0';
+  });
+}
+
 function syncExerciseExtras(card, preferSavedNote = false) {
   const name = $('.ex-name', card).value.trim().toLowerCase();
   const restSel = $('.ex-rest', card);
+  const typeSel = $('.ex-type', card);
   const noteEl = $('.ex-note', card);
+  if (name && !typeSel.dataset.manual) {
+    typeSel.value = CARDIO_NAMES.has(name) ? 'cardio' : 'weights';
+    applyExerciseType(card);
+  }
   if (name && state.exerciseRest && state.exerciseRest[name] !== undefined && !restSel.dataset.manual) {
     restSel.value = String(state.exerciseRest[name]);
   }
@@ -398,16 +586,24 @@ function updateReorderButtons() {
   });
 }
 
-function addExerciseRow(ex = { name: '', note: '', sets: [{}] }) {
+function addExerciseRow(ex = { name: '', note: '', type: 'weights', sets: [{}] }) {
   const frag = $('#exercise-tpl').content.cloneNode(true);
   const card = $('.exercise', frag);
   const nameEl = $('.ex-name', card);
   const noteEl = $('.ex-note', card);
+  const typeSel = $('.ex-type', card);
   const restSel = $('.ex-rest', card);
 
   nameEl.value = ex.name || '';
   const key = (ex.name || '').trim().toLowerCase();
   noteEl.value = ex.note !== undefined ? ex.note : (key && state.exerciseNotes?.[key] ? state.exerciseNotes[key] : '');
+
+  if (ex.type) {
+    typeSel.value = ex.type;
+    typeSel.dataset.manual = '1';
+  } else if (key && CARDIO_NAMES.has(key)) {
+    typeSel.value = 'cardio';
+  }
 
   if (ex.rest !== undefined && ex.rest !== '') {
     restSel.value = String(ex.rest);
@@ -417,13 +613,14 @@ function addExerciseRow(ex = { name: '', note: '', sets: [{}] }) {
   }
   restSel.classList.toggle('custom', restSel.value !== '');
 
-  $('.unit-label', card).textContent = state.unit;
   const setsEl = $('.sets', card);
   (ex.sets && ex.sets.length ? ex.sets : [{}]).forEach((s) => addSetRow(setsEl, s));
+  applyExerciseType(card);
 
   $('.add-set', card).addEventListener('click', () => {
     const last = setsEl.lastElementChild;
     addSetRow(setsEl, last ? { weight: $('.weight', last).value, reps: $('.reps', last).value } : {});
+    applyExerciseType(card);
     saveDraft();
   });
   $('.move-up', card).addEventListener('click', () => {
@@ -453,6 +650,12 @@ function addExerciseRow(ex = { name: '', note: '', sets: [{}] }) {
     saveDraft();
   });
   noteEl.addEventListener('input', saveDraft);
+  typeSel.addEventListener('change', () => {
+    typeSel.dataset.manual = '1';
+    applyExerciseType(card);
+    refreshCardPRs(card);
+    saveDraft();
+  });
   restSel.addEventListener('change', () => {
     restSel.dataset.manual = '1';
     restSel.classList.toggle('custom', restSel.value !== '');
@@ -482,7 +685,7 @@ function updateLastTime(card) {
     if (w.id === editingId) continue;
     const ex = w.exercises.find((e) => e.name.trim().toLowerCase() === name);
     if (ex) {
-      const sets = ex.sets.map((s) => (s.weight ? `${fmtNum(s.weight)}×${s.reps}` : `${s.reps} reps`)).join(', ');
+      const sets = ex.sets.map((s) => formatSet(s, isCardioEx(ex))).join(', ');
       const sug = computeSuggestion(ex);
       el.innerHTML = `<span>Last time (${relDate(w.date)}): <b>${esc(sets)}</b></span>`
         + (sug ? `<button type="button" class="suggest-btn">💡 ${esc(sug.label)}</button>` : '');
@@ -517,9 +720,10 @@ function refreshSetPR(row, notify = false) {
   const card = row.closest('.exercise');
   if (!card) return;
   const name = $('.ex-name', card).value.trim();
+  const cardio = $('.ex-type', card).value === 'cardio';
   const weight = parseFloat($('.weight', row).value) || 0;
-  const reps = parseInt($('.reps', row).value, 10) || 0;
-  const pr = row.classList.contains('done') ? isSetPR(name, weight, reps) : null;
+  const reps = (cardio ? parseFloat($('.reps', row).value) : parseInt($('.reps', row).value, 10)) || 0;
+  const pr = row.classList.contains('done') ? isSetPR(name, weight, reps, editingId, cardio) : null;
   row.classList.toggle('pr', !!pr);
   const numEl = $('.set-num', row);
   if (pr) {
@@ -544,9 +748,9 @@ function relDate(iso) {
   return fmtDate(iso, { day: 'numeric', month: 'short' });
 }
 
-// ---------- Presets (saved workouts) ----------
-// Each distinct workout name becomes a preset, using its most recent session,
-// so the numbers are always what you did last time.
+// ---------- Presets, starter splits & weekly schedule ----------
+// Each distinct workout name becomes a preset, using its most recent session
+// (or a starter template if you picked a split and haven't logged it yet).
 const presetKey = (name) => name.trim().toLowerCase();
 
 function getPresets() {
@@ -555,13 +759,86 @@ function getPresets() {
   sortedWorkouts().forEach((w) => {
     const key = presetKey(w.name);
     if (hidden.has(key)) return;
-    if (!map.has(key)) map.set(key, { key, workout: w, count: 0 });
+    if (!map.has(key)) map.set(key, { key, workout: w, count: 0, isTemplate: false });
     map.get(key).count++;
+  });
+  Object.entries(state.templates || {}).forEach(([key, tpl]) => {
+    if (hidden.has(key) || map.has(key)) return;
+    map.set(key, { key, workout: tpl, count: 0, isTemplate: true });
   });
   return [...map.values()];
 }
 
+function findPresetByName(name) {
+  const key = presetKey(name);
+  const w = sortedWorkouts().find((x) => presetKey(x.name) === key);
+  if (w) return w;
+  if (state.templates && state.templates[key]) return state.templates[key];
+  return { name, exercises: [{ name: '', sets: [{}] }] };
+}
+
+function renderTodayPlan() {
+  const el = $('#today-plan');
+  if (!el) return;
+  if (formMode !== 'new') {
+    el.classList.add('hidden');
+    el.innerHTML = '';
+    return;
+  }
+  const sched = state.schedule || {};
+  const hasAny = Object.values(sched).some((v) => v && v.trim());
+  if (!hasAny) {
+    el.classList.remove('hidden');
+    el.innerHTML = `
+      <div class="today-card rest-day">
+        <div>
+          <div class="today-label">Weekly split</div>
+          <div class="today-sub">Want your Push/Pull/Legs or weekly routine ready automatically?</div>
+        </div>
+        <button type="button" class="btn secondary small" id="open-split-setup">Set up split</button>
+      </div>`;
+    $('#open-split-setup', el).addEventListener('click', () => showTab('settings'));
+    return;
+  }
+  const dow = new Date().getDay();
+  const dayInfo = WEEKDAYS.find((x) => x.d === dow);
+  const planned = (sched[dow] || '').trim();
+  const doneToday = planned && state.workouts.some((w) => w.date === today() && presetKey(w.name) === presetKey(planned));
+
+  el.classList.remove('hidden');
+  if (planned) {
+    const target = findPresetByName(planned);
+    const exList = target.exercises.map((e) => e.name).filter(Boolean).join(', ');
+    el.innerHTML = `
+      <div class="today-card">
+        <div>
+          <div class="today-label">${esc(dayInfo.full)}’s plan${doneToday ? ' · Done ✓' : ''}</div>
+          <div class="today-title">${esc(planned)}</div>
+          ${exList ? `<div class="today-sub">${esc(exList)}</div>` : ''}
+        </div>
+        <div class="today-actions">
+          <button type="button" class="btn primary small" id="start-today-plan">${doneToday ? 'Log again' : `Start ${esc(planned)}`}</button>
+          <button type="button" class="btn ghost small" id="edit-today-plan">Edit</button>
+        </div>
+      </div>`;
+    $('#start-today-plan', el).addEventListener('click', () => loadIntoForm(target, true));
+    $('#edit-today-plan', el).addEventListener('click', () => showTab('settings'));
+  } else {
+    el.innerHTML = `
+      <div class="today-card rest-day">
+        <div>
+          <div class="today-label">${esc(dayInfo.full)}</div>
+          <div class="today-title">Rest day 🧘</div>
+          <div class="today-sub">Recover up, or log an extra session below.</div>
+        </div>
+        <button type="button" class="btn ghost small" id="edit-today-plan">Edit schedule</button>
+      </div>`;
+    $('#edit-today-plan', el).addEventListener('click', () => showTab('settings'));
+  }
+}
+
 function renderPresets() {
+  renderTodayPlan();
   const el = $('#presets');
   const list = getPresets();
   if (!list.length || formMode !== 'new') {
@@ -576,7 +853,7 @@ function renderPresets() {
       ${list.map((p) => `
         <div class="preset" data-key="${esc(p.key)}" role="button" tabindex="0">
           <div class="preset-name">${esc(p.workout.name)}</div>
-          <div class="preset-meta">${p.workout.exercises.length} exercises · ${relDate(p.workout.date)}</div>
+          <div class="preset-meta">${p.workout.exercises.length} exercises · ${p.isTemplate ? 'Split template' : relDate(p.workout.date)}</div>
           <div class="preset-ex">${esc(p.workout.exercises.map((e) => e.name).join(', '))}</div>
           <button type="button" class="icon preset-hide" aria-label="Remove from saved workouts" title="Remove from saved workouts">✕</button>
         </div>`).join('')}
@@ -664,13 +941,15 @@ function renumber(setsEl) {
 function collectForm() {
   const exercises = $$('#exercises .exercise').map((card) => {
     const note = $('.ex-note', card).value.trim();
+    const type = $('.ex-type', card).value === 'cardio' ? 'cardio' : 'weights';
     return {
       name: $('.ex-name', card).value.trim(),
+      ...(type === 'cardio' ? { type } : {}),
       ...(note ? { note } : {}),
       sets: $$('.set', card)
         .map((r) => ({
           weight: parseFloat($('.weight', r).value) || 0,
-          reps: parseInt($('.reps', r).value, 10) || 0,
+          reps: (type === 'cardio' ? parseFloat($('.reps', r).value) : parseInt($('.reps', r).value, 10)) || 0,
         }))
         .filter((s) => s.reps > 0 || s.weight > 0),
     };
@@ -690,6 +969,7 @@ function saveDraft() {
   const exercises = $$('#exercises .exercise').map((card) => ({
     name: $('.ex-name', card).value,
     note: $('.ex-note', card).value,
+    type: $('.ex-type', card).value,
     rest: $('.ex-rest', card).value,
     sets: $$('.set', card).map((r) => ({
       weight: $('.weight', r).value,
@@ -804,6 +1084,7 @@ function loadIntoForm(w, asCopy) {
   $('#exercises').innerHTML = '';
   w.exercises.forEach((e) => addExerciseRow({
     name: e.name,
+    type: e.type,
     note: e.note !== undefined ? e.note : undefined,
     sets: e.sets.map((s) => ({ ...s })),
   }));
@@ -882,6 +1163,11 @@ function updateExerciseList() {
   const lower = new Set(used.map((n) => n.toLowerCase()));
   const names = [...used, ...DEFAULT_EXERCISES.filter((n) => !lower.has(n.toLowerCase()))];
   $('#exercise-names').innerHTML = names.map((n) => `<option value="${esc(n)}">`).join('');
+
+  const wNames = new Map();
+  state.workouts.forEach((w) => wNames.set(presetKey(w.name), w.name));
+  Object.entries(state.templates || {}).forEach(([k, t]) => { if (!wNames.has(k)) wNames.set(k, t.name); });
+  $('#workout-names').innerHTML = [...wNames.values()].map((n) => `<option value="${esc(n)}">`).join('');
 }
 
 // ---------- History ----------
@@ -929,7 +1215,7 @@ function renderHistory() {
               <span>${esc(e.name)}</span>
               ${e.note ? `<span class="ex-note-text">${esc(e.note)}</span>` : ''}
             </div>
-            <span class="sets-summary">${e.sets.map((s) => s.weight ? `${fmtNum(s.weight)}×${s.reps}` : `${s.reps} reps`).join(', ')}</span>
+            <span class="sets-summary">${e.sets.map((s) => formatSet(s, isCardioEx(e))).join(', ')}</span>
           </li>`).join('')}
       </ul>
       ${w.notes ? `<p class="notes">${esc(w.notes)}</p>` : ''}
@@ -956,7 +1242,135 @@ $('#history-list').addEventListener('click', (e) => {
   }
 });
 
-// ---------- Progress ----------
+// ---------- Progress, calendar & bodyweight ----------
+let calYear = new Date().getFullYear();
+let calMonth = new Date().getMonth();
+let calSelectedDate = null;
+
+function renderCalendar() {
+  const monthDate = new Date(calYear, calMonth, 1);
+  $('#cal-month').textContent = monthDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const byDate = new Map();
+  state.workouts.forEach((w) => {
+    if (!byDate.has(w.date)) byDate.set(w.date, []);
+    byDate.get(w.date).push(w);
+  });
+
+  const firstDow = (monthDate.getDay() + 6) % 7; // Mon=0..Sun=6
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const todayIso = today();
+
+  let html = '';
+  for (let i = 0; i < firstDow; i++) html += '<div class="cal-day empty"></div>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const list = byDate.get(iso);
+    const cls = [
+      'cal-day',
+      iso === todayIso ? 'today' : '',
+      list ? 'trained' : '',
+      calSelectedDate === iso ? 'selected' : '',
+    ].filter(Boolean).join(' ');
+    html += `<button type="button" class="${cls}" ${list ? `data-date="${iso}" title="${esc(list.map((w) => w.name).join(', '))}"` : 'disabled'}>
+      <span>${d}</span>${list ? '<span class="cal-dot"></span>' : ''}
+    </button>`;
+  }
+  $('#cal-grid').innerHTML = html;
+
+  const detail = $('#cal-detail');
+  const selList = calSelectedDate ? byDate.get(calSelectedDate) : null;
+  if (!selList || !selList.length) {
+    detail.classList.add('hidden');
+    detail.innerHTML = '';
+    return;
+  }
+  detail.classList.remove('hidden');
+  detail.innerHTML = selList.map((w) => `
+    <div class="cal-detail-item">
+      <div class="cal-detail-title">
+        <span>${esc(w.name)}${w.duration ? ` · ⏱ ${fmtDuration(w.duration)}` : ''}</span>
+        <span class="muted">${fmtDate(w.date, { day: 'numeric', month: 'short' })}</span>
+      </div>
+      <div class="cal-detail-ex">${w.exercises.map((e) => `${esc(e.name)} (${e.sets.map((s) => formatSet(s, isCardioEx(e))).join(', ')})`).join(' · ')}</div>
+    </div>`).join('');
+}
+
+$('#cal-prev').addEventListener('click', () => {
+  calMonth--;
+  if (calMonth < 0) { calMonth = 11; calYear--; }
+  calSelectedDate = null;
+  renderCalendar();
+});
+$('#cal-next').addEventListener('click', () => {
+  calMonth++;
+  if (calMonth > 11) { calMonth = 0; calYear++; }
+  calSelectedDate = null;
+  renderCalendar();
+});
+$('#cal-grid').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-date]');
+  if (!btn) return;
+  calSelectedDate = calSelectedDate === btn.dataset.date ? null : btn.dataset.date;
+  renderCalendar();
+});
+
+function renderBodyweight() {
+  $('.bw-unit').textContent = state.unit;
+  if (!$('#bw-date').value) $('#bw-date').value = today();
+  const list = [...(state.bodyweight || [])].sort((a, b) => a.date.localeCompare(b.date));
+  const statsEl = $('#bw-stats');
+  const chartEl = $('#bw-chart');
+  const listEl = $('#bw-list');
+
+  if (!list.length) {
+    statsEl.innerHTML = '';
+    chartEl.innerHTML = '<p class="muted">Log your weight above to track trends over time.</p>';
+    listEl.innerHTML = '';
+    return;
+  }
+  const latest = list[list.length - 1];
+  const first = list[0];
+  const diff = Math.round((latest.weight - first.weight) * 10) / 10;
+  const diffText = diff === 0 ? '0' : `${diff > 0 ? '+' : ''}${fmtNum(diff)} ${state.unit}`;
+  const minW = Math.min(...list.map((x) => x.weight));
+  const maxW = Math.max(...list.map((x) => x.weight));
+
+  statsEl.innerHTML = `
+    <span>Latest: <b>${fmtNum(latest.weight)} ${state.unit}</b></span>
+    ${list.length > 1 ? `<span>Change: <b>${diffText}</b></span><span>Range: <b>${fmtNum(minW)}–${fmtNum(maxW)} ${state.unit}</b></span>` : ''}`;
+  chartEl.innerHTML = lineChart(list.map((x) => ({ x: x.date, y: x.weight })), state.unit);
+  listEl.innerHTML = [...list].reverse().slice(0, 6).map((x) => `
+    <div class="bw-row">
+      <span class="bw-date">${fmtDate(x.date, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+      <span class="bw-weight">${fmtNum(x.weight)} ${state.unit}</span>
+      <button type="button" class="icon" data-bw-del="${x.id}" aria-label="Delete weight entry">✕</button>
+    </div>`).join('');
+}
+
+$('#bw-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const date = $('#bw-date').value || today();
+  const weight = parseFloat($('#bw-val').value);
+  if (!weight || weight <= 0) return;
+  if (!state.bodyweight) state.bodyweight = [];
+  const existing = state.bodyweight.find((x) => x.date === date);
+  if (existing) existing.weight = weight;
+  else state.bodyweight.push({ id: uid(), date, weight });
+  save();
+  $('#bw-val').value = '';
+  renderBodyweight();
+  toast(`Logged ${fmtNum(weight)} ${state.unit}`);
+});
+
+$('#bw-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-bw-del]');
+  if (!btn) return;
+  state.bodyweight = (state.bodyweight || []).filter((x) => x.id !== btn.dataset.bwDel);
+  save();
+  renderBodyweight();
+  toast('Entry removed');
+});
+
 function renderProgress() {
   const ws = state.workouts;
   const now = new Date();
@@ -985,6 +1399,9 @@ function renderProgress() {
     [`${fmtNum(totalVol)}`, `Total volume (${state.unit})`],
     ...(avgDur ? [[fmtDuration(avgDur), 'Avg duration']] : []),
   ].map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+
+  renderCalendar();
+  renderBodyweight();
 
   // Weekly bars
   const weeks = [];
@@ -1029,9 +1446,10 @@ function renderExerciseProgress() {
 
   // One point per session (date), using the best set of that day
   const byDate = new Map();
-  let bestWeight = 0, bestReps = 0, best1RM = 0, totalSets = 0, sessions = 0;
+  let bestWeight = 0, bestReps = 0, best1RM = 0, totalSets = 0, sessions = 0, cardioCount = 0;
   state.workouts.forEach((w) => w.exercises.filter((e) => e.name === name).forEach((e) => {
     sessions++;
+    if (isCardioEx(e)) cardioCount++;
     e.sets.forEach((s) => {
       totalSets++;
       bestWeight = Math.max(bestWeight, s.weight);
@@ -1042,8 +1460,22 @@ function renderExerciseProgress() {
     });
   }));
 
-  const bodyweight = bestWeight === 0;
+  const isCardio = cardioCount > 0 && cardioCount >= sessions / 2;
   const u = state.unit;
+  if (isCardio) {
+    const useDist = bestReps > 0;
+    statsEl.innerHTML = `
+      ${bestWeight > 0 ? `<span>Longest: <b>${fmtNum(bestWeight)} min</b></span>` : ''}
+      ${bestReps > 0 ? `<span>Farthest: <b>${fmtNum(bestReps)} ${distUnit()}</b></span>` : ''}
+      <span>Sessions: <b>${sessions}</b></span>`;
+    const points = [...byDate.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, v]) => ({ x: date, y: useDist ? v.reps : v.weight }));
+    chartEl.innerHTML = lineChart(points, useDist ? distUnit() : 'min');
+    return;
+  }
+
+  const bodyweight = bestWeight === 0;
   statsEl.innerHTML = bodyweight
     ? `<span>Best reps: <b>${bestReps}</b></span><span>Sessions: <b>${sessions}</b></span><span>Total sets: <b>${totalSets}</b></span>`
     : `<span>Heaviest: <b>${fmtNum(bestWeight)} ${u}</b></span><span>Est. 1RM: <b>${fmtNum(best1RM)} ${u}</b></span><span>Sessions: <b>${sessions}</b></span><span>Total sets: <b>${totalSets}</b></span>`;
@@ -1103,10 +1535,62 @@ function renderBackupBanner() {
   banner.classList.toggle('hidden', !overdue || snoozed);
 }
 
+function renderScheduleEditor() {
+  const el = $('#schedule-editor');
+  if (!el) return;
+  const sched = state.schedule || {};
+  const todayDow = new Date().getDay();
+  el.innerHTML = WEEKDAYS.map(({ d, short }) => `
+    <div class="sched-row">
+      <span class="sched-day${d === todayDow ? ' today' : ''}">${short}</span>
+      <input type="text" data-day="${d}" list="workout-names" value="${esc(sched[d] || '')}" placeholder="Rest day" />
+    </div>`).join('');
+}
+
+$('#schedule-editor').addEventListener('input', (e) => {
+  const inp = e.target.closest('[data-day]');
+  if (!inp) return;
+  if (!state.schedule) state.schedule = {};
+  const val = inp.value.trim();
+  if (val) state.schedule[inp.dataset.day] = val;
+  else delete state.schedule[inp.dataset.day];
+  save();
+  renderTodayPlan();
+});
+
+$('#split-presets').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-split]');
+  if (!btn) return;
+  const id = btn.dataset.split;
+  if (id === 'clear') {
+    state.schedule = {};
+    save();
+    renderScheduleEditor();
+    renderPresets();
+    toast('Weekly schedule cleared');
+    return;
+  }
+  const split = STARTER_SPLITS[id];
+  if (!split) return;
+  state.schedule = { ...split.schedule };
+  if (!state.templates) state.templates = {};
+  Object.entries(split.templates).forEach(([name, exercises]) => {
+    const key = presetKey(name);
+    state.templates[key] = { name, exercises: exercises.map((ex) => ({ ...ex, sets: ex.sets.map((s) => ({ ...s })) })) };
+    state.hiddenPresets = (state.hiddenPresets || []).filter((k) => k !== key);
+  });
+  save();
+  updateExerciseList();
+  renderScheduleEditor();
+  renderPresets();
+  toast(`Applied ${split.label} split`);
+});
+
 function renderSettings() {
   $$('#unit-toggle button').forEach((b) => b.classList.toggle('active', b.dataset.unit === state.unit));
   $('#rest-select').value = String(state.restSeconds ?? 90);
   $('#sound-toggle').checked = state.restSound !== false;
+  renderScheduleEditor();
   const statusEl = $('#backup-status');
   if (statusEl) {
     statusEl.textContent = state.lastBackupAt
@@ -1136,12 +1620,16 @@ function csvCell(v) {
 
 function exportCSV() {
   if (!state.workouts.length) return toast('No workouts to export', 'error');
-  const rows = [['Date', 'Workout', 'Duration (min)', 'Exercise', 'Exercise Note', 'Set', 'Weight', 'Unit', 'Reps', 'Workout Notes']];
+  const rows = [['Date', 'Workout', 'Duration (min)', 'Exercise', 'Type', 'Exercise Note', 'Set', 'Weight / Min', 'Unit', 'Reps / Distance', 'Workout Notes']];
   sortedWorkouts().forEach((w) => {
     const dur = w.duration ? Math.round(w.duration / 60) : '';
     w.exercises.forEach((e) => {
+      const cardio = isCardioEx(e);
       e.sets.forEach((s, idx) => {
-        rows.push([w.date, w.name, dur, e.name, e.note || '', idx + 1, s.weight, state.unit, s.reps, w.notes || '']);
+        rows.push([
+          w.date, w.name, dur, e.name, cardio ? 'cardio' : 'weights', e.note || '',
+          idx + 1, s.weight, cardio ? `min / ${distUnit()}` : state.unit, s.reps, w.notes || '',
+        ]);
       });
     });
   });
@@ -1160,8 +1648,10 @@ $('#unit-toggle').addEventListener('click', (e) => {
   if (!b) return;
   state.unit = b.dataset.unit;
   save();
-  $$('.unit-label').forEach((el) => { el.textContent = state.unit; });
-  $$('#exercises .exercise').forEach((card) => updateLastTime(card));
+  $$('#exercises .exercise').forEach((card) => {
+    applyExerciseType(card);
+    updateLastTime(card);
+  });
   renderSettings();
   toast(`Unit set to ${state.unit}`);
 });
@@ -1198,6 +1688,16 @@ $('#import-file').addEventListener('change', async (e) => {
     const incoming = data.workouts.filter((w) => w && w.id && w.date && Array.isArray(w.exercises) && !existing.has(w.id));
     state.workouts.push(...incoming);
     if (data.unit) state.unit = data.unit;
+    if (Array.isArray(data.bodyweight)) {
+      const bwDates = new Set((state.bodyweight || []).map((x) => x.date));
+      data.bodyweight.forEach((x) => {
+        if (x && x.date && x.weight > 0 && !bwDates.has(x.date)) state.bodyweight.push({ id: x.id || uid(), date: x.date, weight: x.weight });
+      });
+    }
+    if (data.schedule && typeof data.schedule === 'object') state.schedule = { ...state.schedule, ...data.schedule };
+    if (data.templates && typeof data.templates === 'object') state.templates = { ...state.templates, ...data.templates };
+    if (data.exerciseRest && typeof data.exerciseRest === 'object') state.exerciseRest = { ...state.exerciseRest, ...data.exerciseRest };
+    if (data.exerciseNotes && typeof data.exerciseNotes === 'object') state.exerciseNotes = { ...state.exerciseNotes, ...data.exerciseNotes };
     save();
     updateExerciseList();
     renderSettings();

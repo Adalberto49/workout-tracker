@@ -37,6 +37,7 @@
 
     <!-- LOG -->
     <section id="tab-log" class="panel active">
+      <div id="today-plan" class="hidden"></div>
       <div id="presets" class="hidden"></div>
       <form id="workout-form" autocomplete="off">
         <div class="panel-head">
@@ -86,6 +87,33 @@
       <div class="stats" id="stats"></div>
 
       <div class="card">
+        <div class="panel-head">
+          <h3>Training calendar</h3>
+          <div class="cal-nav">
+            <button type="button" id="cal-prev" class="icon" aria-label="Previous month">‹</button>
+            <strong id="cal-month"></strong>
+            <button type="button" id="cal-next" class="icon" aria-label="Next month">›</button>
+          </div>
+        </div>
+        <div class="cal-weekdays"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+        <div id="cal-grid" class="cal-grid"></div>
+        <div id="cal-detail" class="cal-detail hidden"></div>
+      </div>
+
+      <div class="card">
+        <h3>Bodyweight</h3>
+        <form id="bw-form" class="bw-form" autocomplete="off">
+          <input id="bw-date" type="date" required aria-label="Date" />
+          <input id="bw-val" type="number" inputmode="decimal" min="1" step="0.1" placeholder="Weight" required aria-label="Bodyweight" />
+          <span class="bw-unit muted">kg</span>
+          <button type="submit" class="btn primary small">Log</button>
+        </form>
+        <div id="bw-stats" class="mini-stats"></div>
+        <div id="bw-chart"></div>
+        <div id="bw-list" class="bw-list"></div>
+      </div>
+
+      <div class="card">
         <h3>Workouts per week <span class="muted">(last 12 weeks)</span></h3>
         <div id="weekly-chart" class="bars"></div>
       </div>
@@ -109,6 +137,18 @@
           <button type="button" data-unit="kg">kg</button>
           <button type="button" data-unit="lb">lb</button>
         </div>
+      </div>
+      <div class="card">
+        <h3>Weekly split &amp; schedule</h3>
+        <p class="muted">Pick a starter split or assign your own workouts to days of the week. Today’s workout will appear at the top of the Log tab.</p>
+        <div class="split-presets" id="split-presets">
+          <button type="button" class="btn secondary small" data-split="ppl">Push / Pull / Legs</button>
+          <button type="button" class="btn secondary small" data-split="ul">Upper / Lower</button>
+          <button type="button" class="btn secondary small" data-split="fb">Full Body (3×)</button>
+          <button type="button" class="btn secondary small" data-split="bro">5-Day Split</button>
+          <button type="button" class="btn ghost small" data-split="clear">Clear</button>
+        </div>
+        <div id="schedule-editor" class="schedule-editor"></div>
       </div>
       <div class="card">
         <h3>Rest timer</h3>
@@ -153,6 +193,7 @@
   </main>
 
   <datalist id="exercise-names"></datalist>
+  <datalist id="workout-names"></datalist>
 
   <template id="exercise-tpl">
     <div class="exercise card">
@@ -164,6 +205,10 @@
       </div>
       <div class="ex-meta">
         <input class="ex-note" type="text" placeholder="Note (e.g. seat height 4)" aria-label="Exercise note" />
+        <select class="ex-type" aria-label="Exercise type">
+          <option value="weights">Weights</option>
+          <option value="cardio">Cardio / Time</option>
+        </select>
         <select class="ex-rest" aria-label="Rest time for this exercise">
           <option value="">Rest: default</option>
           <option value="0">Rest: off</option>
@@ -179,7 +224,7 @@
         </select>
       </div>
       <div class="last-time"></div>
-      <div class="set-labels"><span>Set</span><span class="unit-label">kg</span><span></span><span>Reps</span><span>Done</span><span></span></div>
+      <div class="set-labels"><span>Set</span><span class="col1-label unit-label">kg</span><span></span><span class="col2-label">Reps</span><span>Done</span><span></span></div>
       <div class="sets"></div>
       <button type="button" class="btn ghost add-set">+ Add set</button>
     </div>
