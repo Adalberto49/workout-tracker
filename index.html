@@ -27,6 +27,14 @@
   </header>
 
   <main>
+    <div id="backup-banner" class="backup-banner hidden" role="status">
+      <div class="bb-text">💾 Time for a quick backup — your workouts are saved only on this device.</div>
+      <div class="bb-actions">
+        <button type="button" id="banner-export" class="btn primary small">Export backup</button>
+        <button type="button" id="banner-dismiss" class="btn ghost small">Later</button>
+      </div>
+    </div>
+
     <!-- LOG -->
     <section id="tab-log" class="panel active">
       <div id="presets" class="hidden"></div>
@@ -130,8 +138,10 @@
       <div class="card">
         <h3>Your data</h3>
         <p class="muted">Data is stored locally in this browser. Export a backup to keep it safe or move it to another device.</p>
+        <p id="backup-status" class="muted backup-status"></p>
         <div class="row wrap">
           <button type="button" id="export-btn" class="btn secondary">Export backup</button>
+          <button type="button" id="export-csv-btn" class="btn secondary">Export CSV</button>
           <label class="btn secondary">
             Import backup
             <input type="file" id="import-file" accept="application/json" hidden />
@@ -148,7 +158,25 @@
     <div class="exercise card">
       <div class="exercise-head">
         <input class="ex-name" type="text" list="exercise-names" placeholder="Exercise (e.g. Bench Press)" />
-        <button type="button" class="icon remove-ex" aria-label="Remove exercise">🗑</button>
+        <button type="button" class="icon move-up" aria-label="Move exercise up" title="Move up">↑</button>
+        <button type="button" class="icon move-down" aria-label="Move exercise down" title="Move down">↓</button>
+        <button type="button" class="icon remove-ex" aria-label="Remove exercise" title="Remove exercise">🗑</button>
+      </div>
+      <div class="ex-meta">
+        <input class="ex-note" type="text" placeholder="Note (e.g. seat height 4)" aria-label="Exercise note" />
+        <select class="ex-rest" aria-label="Rest time for this exercise">
+          <option value="">Rest: default</option>
+          <option value="0">Rest: off</option>
+          <option value="30">⏱ 0:30</option>
+          <option value="45">⏱ 0:45</option>
+          <option value="60">⏱ 1:00</option>
+          <option value="90">⏱ 1:30</option>
+          <option value="120">⏱ 2:00</option>
+          <option value="150">⏱ 2:30</option>
+          <option value="180">⏱ 3:00</option>
+          <option value="240">⏱ 4:00</option>
+          <option value="300">⏱ 5:00</option>
+        </select>
       </div>
       <div class="last-time"></div>
       <div class="set-labels"><span>Set</span><span class="unit-label">kg</span><span></span><span>Reps</span><span>Done</span><span></span></div>

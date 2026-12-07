@@ -1,6 +1,9 @@
 'use strict';
 
 const STORAGE_KEY = 'workout-tracker-v1';
+const DRAFT_KEY = 'workout-tracker-draft-v1';
+const BACKUP_REMINDER_MS = 30 * 86400000;
+const BACKUP_SNOOZE_MS = 7 * 86400000;
 const DEFAULT_EXERCISES = [
   'Bench Press', 'Incline Bench Press', 'Squat', 'Front Squat', 'Deadlift', 'Romanian Deadlift',
   'Overhead Press', 'Barbell Row', 'Pull-up', 'Chin-up', 'Push-up', 'Dip', 'Lunge',
@@ -17,10 +20,17 @@ function load() {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (data && Array.isArray(data.workouts)) {
-      return { unit: 'kg', restSeconds: 90, restSound: true, ...data };
+      return {
+        unit: 'kg',
+        restSeconds: 90,
+        restSound: true,
+        exerciseRest: {},
+        exerciseNotes: {},
+        ...data,
+      };
     }
   } catch (_) { /* ignore */ }
-  return { workouts: [], unit: 'kg', restSeconds: 90, restSound: true };
+  return { unit: 'kg', restSeconds: 90, restSound: true, exerciseRest: {}, exerciseNotes: {} };
 }
 function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
 
@@ -133,6 +143,7 @@ function startWorkoutTimer() {
   clearInterval(workoutTick);
   workoutTick = setInterval(renderWorkoutClock, 1000);
   renderWorkoutClock();
+  saveDraft();
 }
 
 function pauseWorkoutTimer() {
@@ -142,6 +153,7 @@ function pauseWorkoutTimer() {
   clearInterval(workoutTick);
   workoutTick = null;
   renderWorkoutClock();
+  saveDraft();
 }
 
 function resetWorkoutTimer() {
@@ -353,22 +365,110 @@ function showTab(name) {
 $$('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
 // ---------- Log form ----------
-function addExerciseRow(ex = { name: '', sets: [{}] }) {
+let restoringDraft = false;
+
+function getExerciseRest(card) {
+  const sel = $('.ex-rest', card);
+  if (sel && sel.value !== '') return parseInt(sel.value, 10);
+  const name = $('.ex-name', card).value.trim().toLowerCase();
+  if (name && state.exerciseRest && state.exerciseRest[name] !== undefined) {
+    return state.exerciseRest[name];
+  }
+  return state.restSeconds;
+}
+
+function syncExerciseExtras(card, preferSavedNote = false) {
+  const name = $('.ex-name', card).value.trim().toLowerCase();
+  const restSel = $('.ex-rest', card);
+  const noteEl = $('.ex-note', card);
+  if (name && state.exerciseRest && state.exerciseRest[name] !== undefined && !restSel.dataset.manual) {
+    restSel.value = String(state.exerciseRest[name]);
+  }
+  restSel.classList.toggle('custom', restSel.value !== '');
+  if (preferSavedNote && name && !noteEl.value.trim() && state.exerciseNotes && state.exerciseNotes[name]) {
+    noteEl.value = state.exerciseNotes[name];
+  }
+}
+
+function updateReorderButtons() {
+  const cards = $$('#exercises .exercise');
+  cards.forEach((c, i) => {
+    $('.move-up', c).disabled = i === 0;
+    $('.move-down', c).disabled = i === cards.length - 1;
+  });
+}
+
+function addExerciseRow(ex = { name: '', note: '', sets: [{}] }) {
   const frag = $('#exercise-tpl').content.cloneNode(true);
   const card = $('.exercise', frag);
-  $('.ex-name', card).value = ex.name || '';
+  const nameEl = $('.ex-name', card);
+  const noteEl = $('.ex-note', card);
+  const restSel = $('.ex-rest', card);
+
+  nameEl.value = ex.name || '';
+  const key = (ex.name || '').trim().toLowerCase();
+  noteEl.value = ex.note !== undefined ? ex.note : (key && state.exerciseNotes?.[key] ? state.exerciseNotes[key] : '');
+
+  if (ex.rest !== undefined && ex.rest !== '') {
+    restSel.value = String(ex.rest);
+    restSel.dataset.manual = '1';
+  } else if (key && state.exerciseRest && state.exerciseRest[key] !== undefined) {
+    restSel.value = String(state.exerciseRest[key]);
+  }
+  restSel.classList.toggle('custom', restSel.value !== '');
+
   $('.unit-label', card).textContent = state.unit;
   const setsEl = $('.sets', card);
-  (ex.sets.length ? ex.sets : [{}]).forEach((s) => addSetRow(setsEl, s));
+  (ex.sets && ex.sets.length ? ex.sets : [{}]).forEach((s) => addSetRow(setsEl, s));
 
   $('.add-set', card).addEventListener('click', () => {
     const last = setsEl.lastElementChild;
     addSetRow(setsEl, last ? { weight: $('.weight', last).value, reps: $('.reps', last).value } : {});
+    saveDraft();
   });
-  $('.remove-ex', card).addEventListener('click', () => { card.remove(); updateSetProgress(); });
-  $('.ex-name', card).addEventListener('input', () => { updateLastTime(card); refreshCardPRs(card); });
+  $('.move-up', card).addEventListener('click', () => {
+    if (card.previousElementSibling) {
+      card.parentElement.insertBefore(card, card.previousElementSibling);
+      updateReorderButtons();
+      saveDraft();
+    }
+  });
+  $('.move-down', card).addEventListener('click', () => {
+    if (card.nextElementSibling) {
+      card.parentElement.insertBefore(card.nextElementSibling, card);
+      updateReorderButtons();
+      saveDraft();
+    }
+  });
+  $('.remove-ex', card).addEventListener('click', () => {
+    card.remove();
+    updateReorderButtons();
+    updateSetProgress();
+    saveDraft();
+  });
+  nameEl.addEventListener('input', () => {
+    syncExerciseExtras(card, true);
+    updateLastTime(card);
+    refreshCardPRs(card);
+    saveDraft();
+  });
+  noteEl.addEventListener('input', saveDraft);
+  restSel.addEventListener('change', () => {
+    restSel.dataset.manual = '1';
+    restSel.classList.toggle('custom', restSel.value !== '');
+    const k = nameEl.value.trim().toLowerCase();
+    if (k) {
+      if (!state.exerciseRest) state.exerciseRest = {};
+      if (restSel.value === '') delete state.exerciseRest[k];
+      else state.exerciseRest[k] = parseInt(restSel.value, 10);
+      save();
+    }
+    saveDraft();
+  });
+
   $('#exercises').appendChild(card);
   updateLastTime(card);
+  updateReorderButtons();
   updateSetProgress();
   return card;
 }
@@ -395,6 +495,7 @@ function updateLastTime(card) {
             if (sug.reps !== null) $('.reps', r).value = sug.reps;
           });
           refreshCardPRs(card);
+          saveDraft();
           toast(`Applied: ${sug.label}`);
         });
       }
@@ -515,6 +616,10 @@ function addSetRow(setsEl, s = {}) {
   $('.reps', row).value = s.reps ?? '';
 
   const doneBtn = $('.done-btn', row);
+  if (s.done) {
+    row.classList.add('done');
+    doneBtn.setAttribute('aria-pressed', 'true');
+  }
   doneBtn.addEventListener('click', () => {
     const nowDone = !row.classList.contains('done');
     row.classList.toggle('done', nowDone);
@@ -522,16 +627,19 @@ function addSetRow(setsEl, s = {}) {
     if (nowDone) {
       if (!editingId && workoutStartMs === null) startWorkoutTimer();
       refreshSetPR(row, true);
-      if (state.restSeconds > 0) startRestTimer(state.restSeconds);
+      const restSec = getExerciseRest(row.closest('.exercise'));
+      if (restSec > 0) startRestTimer(restSec);
     } else {
       refreshSetPR(row, false);
     }
     updateSetProgress();
+    saveDraft();
   });
 
   ['.weight', '.reps'].forEach((sel) => {
     $(sel, row).addEventListener('input', () => {
       if (row.classList.contains('done')) refreshSetPR(row, false);
+      saveDraft();
     });
   });
 
@@ -539,6 +647,7 @@ function addSetRow(setsEl, s = {}) {
     row.remove();
     renumber(setsEl);
     updateSetProgress();
+    saveDraft();
   });
   setsEl.appendChild(row);
   renumber(setsEl);
@@ -553,15 +662,19 @@ function renumber(setsEl) {
 }
 
 function collectForm() {
-  const exercises = $$('#exercises .exercise').map((card) => ({
-    name: $('.ex-name', card).value.trim(),
-    sets: $$('.set', card)
-      .map((r) => ({
-        weight: parseFloat($('.weight', r).value) || 0,
-        reps: parseInt($('.reps', r).value, 10) || 0,
-      }))
-      .filter((s) => s.reps > 0 || s.weight > 0),
-  })).filter((e) => e.name && e.sets.length);
+  const exercises = $$('#exercises .exercise').map((card) => {
+    const note = $('.ex-note', card).value.trim();
+    return {
+      name: $('.ex-name', card).value.trim(),
+      ...(note ? { note } : {}),
+      sets: $$('.set', card)
+        .map((r) => ({
+          weight: parseFloat($('.weight', r).value) || 0,
+          reps: parseInt($('.reps', r).value, 10) || 0,
+        }))
+        .filter((s) => s.reps > 0 || s.weight > 0),
+    };
+  }).filter((e) => e.name && e.sets.length);
 
   return {
     name: $('#w-name').value.trim() || 'Workout',
@@ -571,9 +684,102 @@ function collectForm() {
   };
 }
 
+// ---------- Auto-save draft ----------
+function saveDraft() {
+  if (restoringDraft) return;
+  const exercises = $$('#exercises .exercise').map((card) => ({
+    name: $('.ex-name', card).value,
+    note: $('.ex-note', card).value,
+    rest: $('.ex-rest', card).value,
+    sets: $$('.set', card).map((r) => ({
+      weight: $('.weight', r).value,
+      reps: $('.reps', r).value,
+      done: r.classList.contains('done'),
+    })),
+  }));
+  const name = $('#w-name').value;
+  const notes = $('#w-notes').value;
+  const hasContent = formMode !== 'new'
+    || workoutStartMs !== null
+    || workoutElapsedSec > 0
+    || name.trim() !== ''
+    || notes.trim() !== ''
+    || exercises.length > 1
+    || exercises.some((e) => e.name.trim() || e.note.trim() || e.sets.some((s) => s.weight !== '' || s.reps !== '' || s.done));
+  if (!hasContent) {
+    clearDraft();
+    return;
+  }
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      editingId,
+      formMode,
+      name,
+      date: $('#w-date').value,
+      notes,
+      workoutStartMs,
+      workoutElapsedSec,
+      exercises,
+    }));
+  } catch (_) { /* ignore storage quota errors */ }
+}
+
+function clearDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* ignore */ }
+}
+
+function restoreDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.exercises) || !d.exercises.length) return false;
+    restoringDraft = true;
+    editingId = d.editingId || null;
+    formMode = d.formMode || 'new';
+    $('#w-name').value = d.name || '';
+    $('#w-date').value = d.date || today();
+    $('#w-notes').value = d.notes || '';
+    $('#exercises').innerHTML = '';
+    d.exercises.forEach((e) => {
+      const card = addExerciseRow(e);
+      refreshCardPRs(card);
+    });
+    $('#form-title').textContent = formMode === 'edit' ? 'Edit workout' : (formMode === 'copy' && d.name ? d.name : 'New workout');
+    $('#save-btn').textContent = formMode === 'edit' ? 'Update workout' : 'Save workout';
+    if (formMode !== 'new') {
+      $('#cancel-edit').textContent = formMode === 'edit' ? 'Cancel edit' : 'Start blank';
+      $('#cancel-edit').classList.remove('hidden');
+    } else {
+      $('#cancel-edit').classList.add('hidden');
+    }
+    workoutElapsedSec = d.workoutElapsedSec || 0;
+    workoutStartMs = d.workoutStartMs || null;
+    clearInterval(workoutTick);
+    if (workoutStartMs !== null) {
+      workoutTick = setInterval(renderWorkoutClock, 1000);
+    }
+    renderWorkoutClock();
+    renderPresets();
+    updateSetProgress();
+    restoringDraft = false;
+    toast('Restored your in-progress workout');
+    return true;
+  } catch (_) {
+    restoringDraft = false;
+    clearDraft();
+    return false;
+  }
+}
+
+['#w-name', '#w-date', '#w-notes'].forEach((sel) => {
+  $(sel).addEventListener('input', saveDraft);
+});
+
 function resetForm() {
   editingId = null;
   formMode = 'new';
+  clearDraft();
   resetWorkoutTimer();
   stopRestTimer();
   $('#workout-form').reset();
@@ -596,7 +802,11 @@ function loadIntoForm(w, asCopy) {
   $('#w-date').value = asCopy ? today() : w.date;
   $('#w-notes').value = asCopy ? '' : (w.notes || '');
   $('#exercises').innerHTML = '';
-  w.exercises.forEach((e) => addExerciseRow({ name: e.name, sets: e.sets.map((s) => ({ ...s })) }));
+  w.exercises.forEach((e) => addExerciseRow({
+    name: e.name,
+    note: e.note !== undefined ? e.note : undefined,
+    sets: e.sets.map((s) => ({ ...s })),
+  }));
   $('#form-title').textContent = asCopy ? w.name : 'Edit workout';
   $('#save-btn').textContent = asCopy ? 'Save workout' : 'Update workout';
   $('#cancel-edit').textContent = asCopy ? 'Start blank' : 'Cancel edit';
@@ -608,11 +818,13 @@ function loadIntoForm(w, asCopy) {
     startWorkoutTimer();
     toast('Loaded last session — tick sets as you go');
   }
+  saveDraft();
 }
 
 $('#add-exercise').addEventListener('click', () => {
   const card = addExerciseRow();
   $('.ex-name', card).focus();
+  saveDraft();
 });
 $('#cancel-edit').addEventListener('click', resetForm);
 
@@ -623,6 +835,13 @@ $('#workout-form').addEventListener('submit', (e) => {
     toast('Add at least one exercise with a set', 'error');
     return;
   }
+  // Remember per-exercise notes for next time
+  if (!state.exerciseNotes) state.exerciseNotes = {};
+  data.exercises.forEach((ex) => {
+    const k = ex.name.trim().toLowerCase();
+    if (ex.note) state.exerciseNotes[k] = ex.note;
+    else delete state.exerciseNotes[k];
+  });
   const prs = findWorkoutPRs(data, editingId);
   if (editingId) {
     const i = state.workouts.findIndex((w) => w.id === editingId);
@@ -648,6 +867,7 @@ $('#workout-form').addEventListener('submit', (e) => {
   save();
   updateExerciseList();
   resetForm();
+  renderBackupBanner();
   showTab('history');
 });
 
@@ -704,8 +924,13 @@ function renderHistory() {
       </div>
       <ul>
         ${w.exercises.map((e) => `
-          <li><span>${esc(e.name)}</span>
-          <span class="sets-summary">${e.sets.map((s) => s.weight ? `${fmtNum(s.weight)}×${s.reps}` : `${s.reps} reps`).join(', ')}</span></li>`).join('')}
+          <li>
+            <div class="ex-info">
+              <span>${esc(e.name)}</span>
+              ${e.note ? `<span class="ex-note-text">${esc(e.note)}</span>` : ''}
+            </div>
+            <span class="sets-summary">${e.sets.map((s) => s.weight ? `${fmtNum(s.weight)}×${s.reps}` : `${s.reps} reps`).join(', ')}</span>
+          </li>`).join('')}
       </ul>
       ${w.notes ? `<p class="notes">${esc(w.notes)}</p>` : ''}
     </article>`).join('');
@@ -862,12 +1087,74 @@ function lineChart(points, unit) {
     ${gridLines}<path class="line" d="${path}"/>${dots}${xLabels}</svg>`;
 }
 
-// ---------- Settings ----------
+// ---------- Settings, backup reminder & CSV ----------
+function renderBackupBanner() {
+  const banner = $('#backup-banner');
+  if (!banner) return;
+  if (state.workouts.length < 5) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const now = Date.now();
+  const oldest = Math.min(...state.workouts.map((w) => w.createdAt || parseDate(w.date).getTime()));
+  const lastRef = Math.max(state.lastBackupAt || 0, oldest);
+  const overdue = (now - lastRef) > BACKUP_REMINDER_MS;
+  const snoozed = state.backupDismissedAt && (now - state.backupDismissedAt) < BACKUP_SNOOZE_MS;
+  banner.classList.toggle('hidden', !overdue || snoozed);
+}
+
 function renderSettings() {
   $$('#unit-toggle button').forEach((b) => b.classList.toggle('active', b.dataset.unit === state.unit));
   $('#rest-select').value = String(state.restSeconds ?? 90);
   $('#sound-toggle').checked = state.restSound !== false;
+  const statusEl = $('#backup-status');
+  if (statusEl) {
+    statusEl.textContent = state.lastBackupAt
+      ? `Last backup: ${relDate(toISODate(new Date(state.lastBackupAt)))}`
+      : 'No backup exported yet.';
+  }
 }
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `workouts-${today()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  state.lastBackupAt = Date.now();
+  save();
+  renderBackupBanner();
+  renderSettings();
+  toast('Backup exported');
+}
+
+function csvCell(v) {
+  const s = String(v ?? '');
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function exportCSV() {
+  if (!state.workouts.length) return toast('No workouts to export', 'error');
+  const rows = [['Date', 'Workout', 'Duration (min)', 'Exercise', 'Exercise Note', 'Set', 'Weight', 'Unit', 'Reps', 'Workout Notes']];
+  sortedWorkouts().forEach((w) => {
+    const dur = w.duration ? Math.round(w.duration / 60) : '';
+    w.exercises.forEach((e) => {
+      e.sets.forEach((s, idx) => {
+        rows.push([w.date, w.name, dur, e.name, e.note || '', idx + 1, s.weight, state.unit, s.reps, w.notes || '']);
+      });
+    });
+  });
+  const csv = '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `workouts-${today()}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('CSV exported');
+}
+
 $('#unit-toggle').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -891,14 +1178,14 @@ $('#sound-toggle').addEventListener('change', (e) => {
   if (state.restSound) playRestBeep();
 });
 
-$('#export-btn').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `workouts-${today()}.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-  toast('Backup exported');
+$('#export-btn').addEventListener('click', exportBackup);
+$('#export-csv-btn').addEventListener('click', exportCSV);
+$('#banner-export').addEventListener('click', exportBackup);
+$('#banner-dismiss').addEventListener('click', () => {
+  state.backupDismissedAt = Date.now();
+  save();
+  renderBackupBanner();
+  toast('We’ll remind you again next week');
 });
 
 $('#import-file').addEventListener('change', async (e) => {
@@ -935,7 +1222,8 @@ $('#clear-btn').addEventListener('click', () => {
 
 // ---------- Init ----------
 updateExerciseList();
-resetForm();
+if (!restoreDraft()) resetForm();
+renderBackupBanner();
 
 // Offline support / installable app (only works when served over https or localhost)
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

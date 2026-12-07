@@ -133,8 +133,15 @@ input[type="date"] { color-scheme: dark; }
 #set-progress { font-size: 0.85rem; margin-left: auto; }
 
 /* Exercise editor */
-.exercise-head { display: flex; gap: 8px; margin-bottom: 8px; }
-.exercise-head .ex-name { font-weight: 600; }
+.exercise-head { display: flex; gap: 4px; align-items: center; margin-bottom: 8px; }
+.exercise-head .ex-name { font-weight: 600; flex: 1; }
+.exercise-head .move-up:hover, .exercise-head .move-down:hover { color: var(--accent); }
+.exercise-head .icon:disabled { opacity: 0.25; cursor: default; pointer-events: none; }
+.ex-meta { display: flex; gap: 8px; margin-bottom: 8px; }
+.ex-meta .ex-note { flex: 1; font-size: 0.85rem; padding: 6px 10px; color: var(--muted); }
+.ex-meta .ex-note:focus, .ex-meta .ex-note:not(:placeholder-shown) { color: var(--text); }
+.ex-meta .ex-rest { font-size: 0.82rem; padding: 6px 8px; color: var(--muted); flex-shrink: 0; }
+.ex-meta .ex-rest.custom { color: var(--accent); border-color: rgba(74, 222, 128, 0.35); }
 .set-labels, .set {
   display: grid;
   grid-template-columns: 28px 1fr 14px 1fr 38px 28px;
@@ -291,7 +298,26 @@ input[type="date"] { color-scheme: dark; }
 .workout-card .wc-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); margin: 6px 0 10px; }
 .workout-card ul { list-style: none; margin: 0; padding: 0; }
 .workout-card li { padding: 6px 0; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; }
-.workout-card li .sets-summary { color: var(--muted); font-size: 0.9rem; text-align: right; }
+.workout-card li .ex-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.workout-card li .ex-note-text { color: var(--muted); font-size: 0.8rem; font-style: italic; }
+.workout-card li .sets-summary { color: var(--muted); font-size: 0.9rem; text-align: right; flex-shrink: 0; }
+
+/* Backup reminder banner */
+.backup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(74, 222, 128, 0.08);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 0.88rem;
+}
+.bb-actions { display: flex; gap: 6px; align-items: center; }
+.backup-status { font-size: 0.85rem; margin-top: -6px; margin-bottom: 12px; }
 .workout-card .notes { margin: 10px 0 0; color: var(--muted); font-style: italic; font-size: 0.9rem; }
 .wc-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 
