@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>Workout Tracker</title>
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <header class="app-header">
@@ -202,7 +202,7 @@
       </div>
       <div class="card">
         <div class="panel-head">
-          <span class="muted">Version v10</span>
+          <span class="muted">Version v11</span>
           <button type="button" id="refresh-app-btn" class="btn ghost small">↻ Refresh app</button>
         </div>
       </div>
@@ -242,8 +242,9 @@
           <option value="300">⏱ 5:00</option>
         </select>
       </div>
+      <button type="button" class="ex-summary" aria-label="Show sets"></button>
       <div class="last-time"></div>
-      <div class="set-labels"><span>Set</span><span class="col1-label unit-label">kg</span><span></span><span class="col2-label">Reps</span><span>Done</span><span></span></div>
+      <div class="set-labels"><span>Set</span><span class="col1-label unit-label weight-label">kg</span><span></span><span class="col2-label">Reps</span><span>Done</span><span></span></div>
       <div class="sets"></div>
       <button type="button" class="btn ghost add-set">+ Add set</button>
     </div>
@@ -279,6 +280,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

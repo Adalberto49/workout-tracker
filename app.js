@@ -238,16 +238,60 @@ function fmtDuration(sec) {
 }
 
 let toastTimer;
-function toast(msg, type = '') {
+// toast('Saved') · toast('Oops', 'error') · toast('Deleted', '', { action: 'Undo', onAction: fn })
+function toast(msg, type = '', opts = {}) {
   const t = $('#toast');
-  t.textContent = msg;
+  t.innerHTML = '';
+  const text = document.createElement('span');
+  text.textContent = msg;
+  t.appendChild(text);
+  if (opts.action && typeof opts.onAction === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.textContent = opts.action;
+    btn.addEventListener('click', () => {
+      clearTimeout(toastTimer);
+      t.classList.remove('show');
+      opts.onAction();
+    }, { once: true });
+    t.appendChild(btn);
+  }
   const kind = type === true ? 'error' : (type || '');
   t.classList.toggle('error', kind === 'error');
   t.classList.toggle('pr', kind === 'pr');
+  t.classList.toggle('has-action', !!opts.action);
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), kind === 'pr' ? 3200 : 2200);
+  const ms = opts.action ? 5000 : (kind === 'pr' ? 3200 : 2200);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
+
+// ---------- Keep screen awake during a workout ----------
+let wakeLock = null;
+let wakeWanted = false;
+
+async function acquireWakeLock() {
+  wakeWanted = true;
+  if (!('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch (_) { /* not supported or denied (e.g. low power mode) */ }
+}
+
+function releaseWakeLock() {
+  wakeWanted = false;
+  if (wakeLock) {
+    wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
+}
+
+// iOS/Android drop the lock when the app is backgrounded — grab it again on return
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && wakeWanted) acquireWakeLock();
+});
 
 // ---------- Workout timer ----------
 let workoutStartMs = null;
@@ -292,6 +336,7 @@ function startWorkoutTimer() {
   clearInterval(workoutTick);
   workoutTick = setInterval(renderWorkoutClock, 1000);
   renderWorkoutClock();
+  acquireWakeLock();
   saveDraft();
 }
 
@@ -302,6 +347,7 @@ function pauseWorkoutTimer() {
   clearInterval(workoutTick);
   workoutTick = null;
   renderWorkoutClock();
+  releaseWakeLock();
   saveDraft();
 }
 
@@ -311,6 +357,7 @@ function resetWorkoutTimer() {
   clearInterval(workoutTick);
   workoutTick = null;
   renderWorkoutClock();
+  releaseWakeLock();
 }
 
 $('#start-workout').addEventListener('click', () => {
@@ -553,6 +600,9 @@ function applyExerciseType(card) {
   $('.col2-label', card).textContent = cardio ? distUnit() : 'Reps';
   $$('.set', card).forEach((r) => {
     $('.x', r).textContent = cardio ? '·' : '×';
+    const unitWord = cardio ? 'minutes' : 'weight';
+    $('.step-down', r)?.setAttribute('aria-label', `Decrease ${unitWord}`);
+    $('.step-up', r)?.setAttribute('aria-label', `Increase ${unitWord}`);
     const wIn = $('.weight', r);
     const rIn = $('.reps', r);
     wIn.setAttribute('aria-label', cardio ? 'Minutes' : 'Weight');
@@ -683,7 +733,12 @@ function addExerciseRow(ex = { name: '', note: '', type: 'weights', sets: [{}] }
     const last = setsEl.lastElementChild;
     addSetRow(setsEl, last ? { weight: $('.weight', last).value, reps: $('.reps', last).value } : {});
     applyExerciseType(card);
+    updateCollapse(card);
     saveDraft();
+  });
+  $('.ex-summary', card).addEventListener('click', () => {
+    card.dataset.userExpanded = '1';
+    updateCollapse(card);
   });
   $('.link-ss', card).addEventListener('click', () => toggleSupersetWithNext(card));
   $('.move-up', card).addEventListener('click', () => {
@@ -701,10 +756,22 @@ function addExerciseRow(ex = { name: '', note: '', type: 'weights', sets: [{}] }
     }
   });
   $('.remove-ex', card).addEventListener('click', () => {
+    const parent = card.parentElement;
+    const nextSibling = card.nextElementSibling;
+    const exName = $('.ex-name', card).value.trim();
     card.remove();
     updateReorderButtons();
     updateSetProgress();
     saveDraft();
+    toast(exName ? `Removed ${exName}` : 'Exercise removed', '', {
+      action: 'Undo',
+      onAction: () => {
+        parent.insertBefore(card, nextSibling && nextSibling.parentElement === parent ? nextSibling : null);
+        updateReorderButtons();
+        updateSetProgress();
+        saveDraft();
+      },
+    });
   });
   nameEl.addEventListener('input', () => {
     syncExerciseExtras(card, true);
@@ -735,6 +802,7 @@ function addExerciseRow(ex = { name: '', note: '', type: 'weights', sets: [{}] }
   $('#exercises').appendChild(card);
   updateLastTime(card);
   updateReorderButtons();
+  updateCollapse(card);
   updateSetProgress();
   return card;
 }
@@ -979,10 +1047,19 @@ function onPresetActivate(e) {
   if (!card) return;
   const key = card.dataset.key;
   if (e.target.closest('.preset-hide')) {
-    state.hiddenPresets = [...new Set([...(state.hiddenPresets || []), key])];
+    const prevHidden = [...(state.hiddenPresets || [])];
+    const label = card.querySelector('.preset-name')?.textContent || 'Workout';
+    state.hiddenPresets = [...new Set([...prevHidden, key])];
     save();
     renderPresets();
-    toast('Removed from saved workouts (history kept)');
+    toast(`Hid ${label} (history kept)`, '', {
+      action: 'Undo',
+      onAction: () => {
+        state.hiddenPresets = prevHidden;
+        save();
+        renderPresets();
+      },
+    });
     return;
   }
   const p = getPresets().find((x) => x.key === key);
@@ -998,18 +1075,37 @@ $('#presets').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPresetActivate(e); }
 });
 
+function weightStep(card) {
+  if (card && $('.ex-type', card)?.value === 'cardio') return 1; // minutes
+  return state.unit === 'lb' ? 5 : 2.5;
+}
+
 function addSetRow(setsEl, s = {}) {
   const row = document.createElement('div');
   row.className = 'set';
   row.innerHTML = `
     <span class="set-num"></span>
+    <button type="button" class="step-btn step-down" aria-label="Decrease weight" tabindex="-1">−</button>
     <input class="weight" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-label="Weight">
+    <button type="button" class="step-btn step-up" aria-label="Increase weight" tabindex="-1">+</button>
     <span class="x">×</span>
     <input class="reps" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="Reps">
     <button type="button" class="done-btn" aria-label="Mark set done" aria-pressed="false">✓</button>
     <button type="button" class="icon remove-set" aria-label="Remove set">✕</button>`;
   $('.weight', row).value = s.weight ?? '';
   $('.reps', row).value = s.reps ?? '';
+
+  // −/+ weight stepper (2.5 kg / 5 lb, or 1 min for cardio)
+  const stepWeight = (dir) => {
+    const input = $('.weight', row);
+    const step = weightStep(row.closest('.exercise'));
+    const cur = parseFloat(input.value) || 0;
+    const next = Math.max(0, Math.round((cur + dir * step) * 100) / 100);
+    input.value = next === 0 ? '' : next;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  $('.step-down', row).addEventListener('click', () => stepWeight(-1));
+  $('.step-up', row).addEventListener('click', () => stepWeight(1));
 
   const doneBtn = $('.done-btn', row);
   if (s.done) {
@@ -1020,10 +1116,10 @@ function addSetRow(setsEl, s = {}) {
     const nowDone = !row.classList.contains('done');
     row.classList.toggle('done', nowDone);
     doneBtn.setAttribute('aria-pressed', String(nowDone));
+    const card = row.closest('.exercise');
     if (nowDone) {
       if (!editingId && formMode !== 'template' && workoutStartMs === null) startWorkoutTimer();
       refreshSetPR(row, true);
-      const card = row.closest('.exercise');
       const ss = card.dataset.ss || '';
       const nextCard = card.nextElementSibling;
       const setIdx = [...card.querySelectorAll('.set')].indexOf(row);
@@ -1042,9 +1138,11 @@ function addSetRow(setsEl, s = {}) {
         const restSec = getExerciseRest(card);
         if (restSec > 0) startRestTimer(restSec);
       }
+      delete card.dataset.userExpanded; // finishing the last set should collapse it
     } else {
       refreshSetPR(row, false);
     }
+    updateCollapse(card);
     updateSetProgress();
     saveDraft();
   });
@@ -1057,14 +1155,54 @@ function addSetRow(setsEl, s = {}) {
   });
 
   $('.remove-set', row).addEventListener('click', () => {
+    const card = row.closest('.exercise');
+    const nextSibling = row.nextElementSibling;
     row.remove();
     renumber(setsEl);
+    updateCollapse(card);
     updateSetProgress();
     saveDraft();
+    toast('Set removed', '', {
+      action: 'Undo',
+      onAction: () => {
+        setsEl.insertBefore(row, nextSibling && nextSibling.parentElement === setsEl ? nextSibling : null);
+        renumber(setsEl);
+        if (row.classList.contains('done')) refreshSetPR(row, false);
+        updateCollapse(card);
+        updateSetProgress();
+        saveDraft();
+      },
+    });
   });
   setsEl.appendChild(row);
   renumber(setsEl);
   updateSetProgress();
+}
+
+// Collapse an exercise to a one-line summary once every set is ticked (tap to expand again)
+function updateCollapse(card) {
+  if (!card) return;
+  const rows = $$('.set', card);
+  const allDone = rows.length > 0 && rows.every((r) => r.classList.contains('done'));
+  const canCollapse = formMode !== 'edit' && formMode !== 'template';
+  const collapsed = canCollapse && allDone && !card.dataset.userExpanded;
+  card.classList.toggle('collapsed', collapsed);
+  if (!allDone) delete card.dataset.userExpanded;
+  const summary = $('.ex-summary', card);
+  if (!summary) return;
+  if (collapsed) {
+    const cardio = $('.ex-type', card).value === 'cardio';
+    const name = $('.ex-name', card).value.trim() || 'Exercise';
+    const sets = rows.map((r) => formatSet({
+      weight: parseFloat($('.weight', r).value) || 0,
+      reps: (cardio ? parseFloat($('.reps', r).value) : parseInt($('.reps', r).value, 10)) || 0,
+    }, cardio));
+    const hasPR = rows.some((r) => r.classList.contains('pr'));
+    summary.innerHTML = `
+      <span class="ex-summary-check">✓</span>
+      <span class="ex-summary-text"><b>${esc(name)}</b>${hasPR ? ' 🏆' : ''}<span class="ex-summary-sets">${esc(sets.join(', '))}</span></span>
+      <span class="ex-summary-edit">Edit</span>`;
+  }
 }
 
 function renumber(setsEl) {
@@ -1177,6 +1315,7 @@ function restoreDraft() {
     clearInterval(workoutTick);
     if (workoutStartMs !== null) {
       workoutTick = setInterval(renderWorkoutClock, 1000);
+      acquireWakeLock();
     }
     renderWorkoutClock();
     renderPresets();
@@ -1531,14 +1670,26 @@ $('#history-list').addEventListener('click', (e) => {
   const action = btn.dataset.action;
   if (action === 'edit') loadIntoForm(w, false);
   if (action === 'repeat') loadIntoForm(w, true);
-  if (action === 'delete' && confirm(`Delete “${w.name}” from ${fmtDate(w.date)}?`)) {
+  if (action === 'delete') {
+    const idx = state.workouts.indexOf(w);
     state.workouts = state.workouts.filter((x) => x.id !== id);
     if (editingId === id) resetForm();
     save();
     updateExerciseList();
     renderPresets();
     renderHistory();
-    toast('Workout deleted');
+    toast(`Deleted ${w.name}`, '', {
+      action: 'Undo',
+      onAction: () => {
+        if (state.workouts.some((x) => x.id === w.id)) return;
+        state.workouts.splice(Math.min(idx, state.workouts.length), 0, w);
+        save();
+        updateExerciseList();
+        renderPresets();
+        renderHistory();
+        toast('Workout restored ✓');
+      },
+    });
   }
 });
 
@@ -1665,10 +1816,19 @@ $('#bw-form').addEventListener('submit', (e) => {
 $('#bw-list').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-bw-del]');
   if (!btn) return;
+  const removed = (state.bodyweight || []).find((x) => x.id === btn.dataset.bwDel);
   state.bodyweight = (state.bodyweight || []).filter((x) => x.id !== btn.dataset.bwDel);
   save();
   renderBodyweight();
-  toast('Entry removed');
+  toast('Entry removed', '', {
+    action: 'Undo',
+    onAction: () => {
+      if (!removed) return;
+      state.bodyweight.push(removed);
+      save();
+      renderBodyweight();
+    },
+  });
 });
 
 function renderMuscleChart() {
