@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>Workout Tracker</title>
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <header class="app-header">
@@ -187,6 +187,27 @@
         </div>
       </div>
       <div class="card">
+        <h3>Cloud sync <span class="muted">(GitHub)</span></h3>
+        <div id="sync-disconnected">
+          <p class="muted">Back up and sync your workouts automatically across iPhone, Android, and computer using a private GitHub Gist.</p>
+          <p class="sync-help"><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Workout+Tracker" target="_blank" rel="noopener">1. Generate a GitHub token (only “gist” checked) ↗</a></p>
+          <div class="sync-input-row">
+            <input id="sync-token" type="password" placeholder="Paste token (ghp_…)" autocomplete="off" spellcheck="false" />
+            <button type="button" id="sync-connect" class="btn primary small">Connect</button>
+          </div>
+        </div>
+        <div id="sync-connected" class="hidden">
+          <div class="sync-status-line">
+            <span class="sync-dot"></span>
+            <span id="sync-status-text">Connected</span>
+          </div>
+          <div class="row wrap">
+            <button type="button" id="sync-now" class="btn secondary small">↻ Sync now</button>
+            <button type="button" id="sync-disconnect" class="btn ghost small">Disconnect</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
         <h3>Your data</h3>
         <p class="muted">Data is stored locally in this browser. Export a backup to keep it safe or move it to another device.</p>
         <p id="backup-status" class="muted backup-status"></p>
@@ -202,7 +223,7 @@
       </div>
       <div class="card">
         <div class="panel-head">
-          <span class="muted">Version v12</span>
+          <span class="muted">Version v13</span>
           <button type="button" id="refresh-app-btn" class="btn ghost small">↻ Refresh app</button>
         </div>
       </div>
@@ -280,6 +301,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

@@ -2,6 +2,9 @@
 
 const STORAGE_KEY = 'workout-tracker-v1';
 const DRAFT_KEY = 'workout-tracker-draft-v1';
+const SYNC_KEY = 'workout-tracker-sync-v1';
+const GIST_FILE = 'workout-tracker-data.json';
+const GIST_DESC = 'Workout Tracker Cloud Backup';
 const BACKUP_REMINDER_MS = 30 * 86400000;
 const BACKUP_SNOOZE_MS = 7 * 86400000;
 const DEFAULT_EXERCISES = [
@@ -153,6 +156,7 @@ function load() {
         schedule: {},
         templates: {},
         bodyweight: [],
+        deletedIds: [],
         ...data,
       };
     }
@@ -164,12 +168,18 @@ function load() {
     restSound: true,
     exerciseRest: {},
     exerciseNotes: {},
+    exerciseMuscle: {},
     schedule: {},
     templates: {},
     bodyweight: [],
+    deletedIds: [],
   };
 }
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function save(skipCloud = false) {
+  if (!skipCloud) state.updatedAt = Date.now();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  if (!skipCloud && typeof scheduleCloudSync === 'function') scheduleCloudSync();
+}
 
 // ---------- Helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -1495,7 +1505,7 @@ $('#workout-form').addEventListener('submit', (e) => {
   let savedWorkout = null;
   if (editingId) {
     const i = state.workouts.findIndex((w) => w.id === editingId);
-    if (i >= 0) state.workouts[i] = { ...state.workouts[i], ...data, prs };
+    if (i >= 0) state.workouts[i] = { ...state.workouts[i], ...data, prs, updatedAt: Date.now() };
     toast('Workout updated ✓');
   } else {
     const duration = currentWorkoutSeconds();
@@ -1681,6 +1691,7 @@ $('#history-list').addEventListener('click', (e) => {
   if (action === 'delete') {
     const idx = state.workouts.indexOf(w);
     state.workouts = state.workouts.filter((x) => x.id !== id);
+    state.deletedIds = [...new Set([...(state.deletedIds || []), id])].slice(-200);
     if (editingId === id) resetForm();
     save();
     updateExerciseList();
@@ -1690,6 +1701,7 @@ $('#history-list').addEventListener('click', (e) => {
       action: 'Undo',
       onAction: () => {
         if (state.workouts.some((x) => x.id === w.id)) return;
+        state.deletedIds = (state.deletedIds || []).filter((x) => x !== w.id);
         state.workouts.splice(Math.min(idx, state.workouts.length), 0, w);
         save();
         updateExerciseList();
@@ -2086,7 +2098,8 @@ function lineChart(points, unit) {
 function renderBackupBanner() {
   const banner = $('#backup-banner');
   if (!banner) return;
-  if (state.workouts.length < 5) {
+  const syncCfg = loadSyncCfg();
+  if (state.workouts.length < 5 || (syncCfg && syncCfg.token)) {
     banner.classList.add('hidden');
     return;
   }
@@ -2187,6 +2200,7 @@ function renderSettings() {
   $('#rest-select').value = String(state.restSeconds ?? 90);
   $('#sound-toggle').checked = state.restSound !== false;
   renderScheduleEditor();
+  renderSyncUI();
   const statusEl = $('#backup-status');
   if (statusEl) {
     statusEl.textContent = state.lastBackupAt
@@ -2317,10 +2331,208 @@ $('#clear-btn').addEventListener('click', () => {
   }
 });
 
+// ---------- Cloud sync (GitHub private Gist) ----------
+let syncDebounce = null;
+let syncInFlight = false;
+let syncError = '';
+
+function loadSyncCfg() {
+  try {
+    const c = JSON.parse(localStorage.getItem(SYNC_KEY));
+    return c && c.token ? c : null;
+  } catch (_) { return null; }
+}
+function saveSyncCfg(cfg) {
+  if (cfg) localStorage.setItem(SYNC_KEY, JSON.stringify(cfg));
+  else localStorage.removeItem(SYNC_KEY);
+}
+
+function renderSyncUI() {
+  const cfg = loadSyncCfg();
+  const dis = $('#sync-disconnected');
+  const con = $('#sync-connected');
+  if (!dis || !con) return;
+  dis.classList.toggle('hidden', !!cfg);
+  con.classList.toggle('hidden', !cfg);
+  if (!cfg) return;
+  const dot = $('.sync-dot', con);
+  const txt = $('#sync-status-text');
+  dot.classList.toggle('syncing', syncInFlight);
+  dot.classList.toggle('error', !!syncError && !syncInFlight);
+  if (syncInFlight) {
+    txt.textContent = 'Syncing with GitHub…';
+  } else if (syncError) {
+    txt.textContent = `Sync paused: ${syncError}`;
+  } else if (cfg.lastSyncAt) {
+    const mins = Math.round((Date.now() - cfg.lastSyncAt) / 60000);
+    const when = mins < 1 ? 'just now' : (mins < 60 ? `${mins} min ago` : relDate(toISODate(new Date(cfg.lastSyncAt))));
+    txt.textContent = `Synced to GitHub (${when})`;
+  } else {
+    txt.textContent = 'Connected to GitHub';
+  }
+}
+
+async function ghFetch(url, token, opts = {}) {
+  const res = await fetch(url, {
+    ...opts,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(opts.headers || {}),
+    },
+  });
+  if (res.status === 401) throw new Error('Invalid or expired token');
+  if (res.status === 403) throw new Error('Token missing “gist” permission');
+  if (!res.ok) throw new Error(`GitHub error (${res.status})`);
+  return res.json();
+}
+
+function mergeStates(local, remote) {
+  if (!remote || !Array.isArray(remote.workouts)) return local;
+  const deleted = new Set([...(local.deletedIds || []), ...(remote.deletedIds || [])]);
+  const wMap = new Map();
+  [...remote.workouts, ...local.workouts].forEach((w) => {
+    if (!w || !w.id || deleted.has(w.id)) return;
+    const prev = wMap.get(w.id);
+    if (!prev || (w.updatedAt || w.createdAt || 0) >= (prev.updatedAt || prev.createdAt || 0)) {
+      wMap.set(w.id, w);
+    }
+  });
+  const bwMap = new Map();
+  [...(remote.bodyweight || []), ...(local.bodyweight || [])].forEach((x) => {
+    if (x && x.date && x.weight > 0) bwMap.set(x.date, x);
+  });
+  const localNewer = (local.updatedAt || 0) >= (remote.updatedAt || 0);
+  const older = localNewer ? remote : local;
+  const newer = localNewer ? local : remote;
+  return {
+    ...older,
+    ...newer,
+    workouts: [...wMap.values()],
+    bodyweight: [...bwMap.values()],
+    deletedIds: [...deleted].slice(-200),
+    exerciseRest: { ...(older.exerciseRest || {}), ...(newer.exerciseRest || {}) },
+    exerciseNotes: { ...(older.exerciseNotes || {}), ...(newer.exerciseNotes || {}) },
+    exerciseMuscle: { ...(older.exerciseMuscle || {}), ...(newer.exerciseMuscle || {}) },
+    templates: { ...(older.templates || {}), ...(newer.templates || {}) },
+    schedule: Object.keys(newer.schedule || {}).length ? newer.schedule : (older.schedule || {}),
+    updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0, Date.now()),
+  };
+}
+
+async function findOrCreateGist(token) {
+  const list = await ghFetch('https://api.github.com/gists?per_page=100', token);
+  const existing = list.find((g) => g.files && g.files[GIST_FILE]);
+  if (existing) return existing.id;
+  const created = await ghFetch('https://api.github.com/gists', token, {
+    method: 'POST',
+    body: JSON.stringify({
+      description: GIST_DESC,
+      public: false,
+      files: { [GIST_FILE]: { content: JSON.stringify(state, null, 2) } },
+    }),
+  });
+  return created.id;
+}
+
+async function syncCloud({ silent = false } = {}) {
+  const cfg = loadSyncCfg();
+  if (!cfg || !cfg.token || !navigator.onLine || syncInFlight) return;
+  syncInFlight = true;
+  syncError = '';
+  renderSyncUI();
+  try {
+    let gistId = cfg.gistId;
+    if (!gistId) {
+      gistId = await findOrCreateGist(cfg.token);
+      cfg.gistId = gistId;
+      saveSyncCfg(cfg);
+    }
+    const gist = await ghFetch(`https://api.github.com/gists/${gistId}`, cfg.token);
+    const file = gist.files && gist.files[GIST_FILE];
+    let remote = null;
+    if (file) {
+      const content = file.truncated && file.raw_url
+        ? await (await fetch(file.raw_url)).text()
+        : file.content;
+      if (content) remote = JSON.parse(content);
+    }
+    const beforeCount = state.workouts.length;
+    if (remote) {
+      state = mergeStates(state, remote);
+      save(true); // save merged locally without triggering another push loop
+      updateExerciseList();
+      renderPresets();
+      if ($('#tab-history').classList.contains('active')) renderHistory();
+      if ($('#tab-progress').classList.contains('active')) renderProgress();
+      if ($('#tab-settings').classList.contains('active')) renderScheduleEditor();
+    }
+    await ghFetch(`https://api.github.com/gists/${gistId}`, cfg.token, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        description: GIST_DESC,
+        files: { [GIST_FILE]: { content: JSON.stringify(state, null, 2) } },
+      }),
+    });
+    cfg.lastSyncAt = Date.now();
+    saveSyncCfg(cfg);
+    renderBackupBanner();
+    if (!silent) {
+      const diff = state.workouts.length - beforeCount;
+      toast(diff > 0 ? `Synced ✓ (+${diff} workout${diff === 1 ? '' : 's'} from cloud)` : 'Synced to GitHub ✓');
+    }
+  } catch (err) {
+    syncError = err.message || 'Network error';
+    if (!silent) toast(`Sync failed: ${syncError}`, 'error');
+  } finally {
+    syncInFlight = false;
+    renderSyncUI();
+  }
+}
+
+function scheduleCloudSync() {
+  if (!loadSyncCfg() || !navigator.onLine) return;
+  clearTimeout(syncDebounce);
+  syncDebounce = setTimeout(() => syncCloud({ silent: true }), 1500);
+}
+
+$('#sync-connect')?.addEventListener('click', async () => {
+  const token = $('#sync-token').value.trim();
+  if (!token) return toast('Paste your GitHub token first', 'error');
+  const btn = $('#sync-connect');
+  btn.disabled = true;
+  btn.textContent = 'Connecting…';
+  try {
+    const gistId = await findOrCreateGist(token);
+    saveSyncCfg({ token, gistId, lastSyncAt: 0 });
+    $('#sync-token').value = '';
+    await syncCloud({ silent: false });
+  } catch (err) {
+    toast(err.message || 'Could not connect to GitHub', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Connect';
+    renderSyncUI();
+  }
+});
+
+$('#sync-now')?.addEventListener('click', () => syncCloud({ silent: false }));
+$('#sync-disconnect')?.addEventListener('click', () => {
+  saveSyncCfg(null);
+  syncError = '';
+  renderSyncUI();
+  renderBackupBanner();
+  toast('Disconnected (local workouts kept)');
+});
+
+window.addEventListener('online', () => syncCloud({ silent: true }));
+
 // ---------- Init ----------
 updateExerciseList();
 if (!restoreDraft()) resetForm();
 renderBackupBanner();
+if (loadSyncCfg()) syncCloud({ silent: true });
 
 $('#refresh-app-btn')?.addEventListener('click', async () => {
   try {

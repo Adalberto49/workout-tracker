@@ -553,6 +553,17 @@ input[type="date"] { color-scheme: dark; }
 .workout-card li .ex-note-text { color: var(--muted); font-size: 0.8rem; font-style: italic; }
 .workout-card li .sets-summary { color: var(--muted); font-size: 0.9rem; text-align: right; flex-shrink: 0; }
 
+/* Cloud sync */
+.sync-help { margin: 0 0 10px; font-size: 0.85rem; }
+.sync-help a { color: var(--accent); text-decoration: none; font-weight: 600; }
+.sync-help a:hover { text-decoration: underline; }
+.sync-input-row { display: flex; gap: 8px; align-items: center; }
+.sync-input-row input { flex: 1; min-width: 0; font-size: 0.9rem; padding: 8px 10px; }
+.sync-status-line { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 0.9rem; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.sync-dot.syncing { background: #facc15; }
+.sync-dot.error { background: var(--danger); }
+
 /* Backup reminder banner */
 .backup-banner {
   display: flex;
