@@ -149,6 +149,7 @@ function load() {
         restSound: true,
         exerciseRest: {},
         exerciseNotes: {},
+        exerciseMuscle: {},
         schedule: {},
         templates: {},
         bodyweight: [],
@@ -632,15 +633,22 @@ function syncExerciseExtras(card, preferSavedNote = false) {
 }
 
 const MUSCLE_GROUPS = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core'];
+let expandedMuscle = null;
+
 function classifyMuscle(name) {
-  const n = (name || '').toLowerCase();
-  if (!n) return null;
-  if (/romanian|rdl|squat|lunge|leg press|leg curl|leg ext|calf|calves|hip thrust|glute|hamstring|quad|split squat|step.?up|goblet/.test(n)) return 'Legs';
-  if (/bench|chest|pec|fly|flye|push.?up|incline press|decline press|cable cross/.test(n)) return 'Chest';
-  if (/deadlift|pull.?up|chin.?up|row|lat |pulldown|pullover|back|shrug|face pull|hyperext/.test(n)) return 'Back';
-  if (/shoulder|overhead|ohp|military|lateral raise|front raise|rear delt|arnold|upright/.test(n)) return 'Shoulders';
-  if (/bicep|tricep|curl|skull|dip|pushdown|extension|preacher|hammer|wrist|forearm/.test(n)) return 'Arms';
-  if (/plank|crunch|sit.?up|ab |abs|core|leg raise|russian|twist|dead bug|hollow|pallof|wall sit/.test(n)) return 'Core';
+  const raw = (name || '').trim().toLowerCase();
+  if (!raw) return null;
+  if (state.exerciseMuscle && state.exerciseMuscle[raw] !== undefined) {
+    return state.exerciseMuscle[raw] || null;
+  }
+  const n = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // Check Shoulders before Chest/Back so "rear delt fly", "reverse fly", "seated bench shoulder press" go to Shoulders
+  if (/rear delt|reverse fly|reverse pec|shoulder|overhead|ohp|military|lateral raise|front raise|arnold|upright|face pull|ramen|upazov|predpazov|zadni delt/.test(n)) return 'Shoulders';
+  if (/romanian|rdl|squat|lunge|leg press|legpress|leg curl|leg ext|calf|calves|hip thrust|glute|hamstring|quad|split squat|step.?up|goblet|hack|adduct|abduct|drep|vypad|predkop|zakop|lytk|hyzd|stehn|noh/.test(n)) return 'Legs';
+  if (/bench|chest|\bpec\b|pec deck|chest fly|cable fly|dumbbell fly|flye|push.?up|incline press|decline press|cable cross|prsa|hrudnik|klik|rozpaz/.test(n)) return 'Chest';
+  if (/deadlift|pull.?up|chin.?up|row|\blat\b|pulldown|pullover|back|shrug|hyperext|zada|shyb|pritah|vesl|mrtvy tah/.test(n)) return 'Back';
+  if (/bicep|tricep|curl|skull|dip|pushdown|extension|preacher|hammer|wrist|forearm|paz|ruce|kladiv|francouz/.test(n)) return 'Arms';
+  if (/plank|crunch|sit.?up|\bab\b|\babs\b|core|leg raise|russian|twist|dead bug|hollow|pallof|wall sit|brich|prkno|zkracovac/.test(n)) return 'Core';
   return null;
 }
 
@@ -1839,15 +1847,22 @@ function renderMuscleChart() {
     ? startOfWeek(now)
     : new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
 
-  const counts = Object.fromEntries(MUSCLE_GROUPS.map((m) => [m, 0]));
+  const counts = Object.fromEntries([...MUSCLE_GROUPS, 'Other'].map((m) => [m, 0]));
+  const breakdown = Object.fromEntries([...MUSCLE_GROUPS, 'Other'].map((m) => [m, new Map()]));
   let total = 0;
+
   state.workouts.forEach((w) => {
     if (parseDate(w.date) < cutoff) return;
     w.exercises.forEach((e) => {
+      const key = e.name.trim().toLowerCase();
+      if (state.exerciseMuscle && state.exerciseMuscle[key] === '') return; // explicitly ignored
       const m = classifyMuscle(e.name);
-      if (!m) return;
       if (isCardioEx(e) && m !== 'Core') return;
-      counts[m] += e.sets.length;
+      const bucket = m || 'Other';
+      counts[bucket] += e.sets.length;
+      const prev = breakdown[bucket].get(key) || { name: e.name, sets: 0 };
+      prev.sets += e.sets.length;
+      breakdown[bucket].set(key, prev);
       total += e.sets.length;
     });
   });
@@ -1857,20 +1872,58 @@ function renderMuscleChart() {
     return;
   }
 
+  const groupsToShow = [...MUSCLE_GROUPS, ...(counts.Other > 0 ? ['Other'] : [])];
   const targetMax = muscleRange === 'week' ? 16 : 50;
-  const scale = Math.max(targetMax, ...Object.values(counts));
+  const scale = Math.max(targetMax, ...groupsToShow.map((m) => counts[m]));
   const lowThresh = muscleRange === 'week' ? 6 : 20;
-  el.innerHTML = MUSCLE_GROUPS.map((m) => {
+
+  el.innerHTML = groupsToShow.map((m) => {
     const n = counts[m];
     const pct = Math.min(100, (n / scale) * 100);
+    const open = expandedMuscle === m && n > 0;
+    const fillCls = m === 'Other' ? ' other' : (n > 0 && n < lowThresh ? ' low' : '');
+    const items = open ? [...breakdown[m].entries()].sort((a, b) => b[1].sets - a[1].sets) : [];
     return `
-      <div class="muscle-row">
-        <span class="muscle-name">${m}</span>
-        <div class="muscle-track"><div class="muscle-fill${n > 0 && n < lowThresh ? ' low' : ''}" style="width:${pct}%"></div></div>
-        <span class="muscle-count">${n} set${n === 1 ? '' : 's'}</span>
+      <div class="muscle-group">
+        <button type="button" class="muscle-row${n > 0 ? ' clickable' : ''}" data-muscle="${m}" ${n > 0 ? '' : 'disabled'}>
+          <span class="muscle-name">${m}${n > 0 ? (open ? ' ▴' : ' ▾') : ''}</span>
+          <div class="muscle-track"><div class="muscle-fill${fillCls}" style="width:${pct}%"></div></div>
+          <span class="muscle-count">${n} set${n === 1 ? '' : 's'}</span>
+        </button>
+        ${open ? `<div class="muscle-detail">
+          ${items.map(([key, info]) => `
+            <div class="muscle-ex-row">
+              <span class="muscle-ex-name">${esc(info.name)} <span>(${info.sets})</span></span>
+              <select data-ex-muscle="${esc(key)}" aria-label="Muscle group for ${esc(info.name)}">
+                ${MUSCLE_GROUPS.map((g) => `<option value="${g}"${m === g ? ' selected' : ''}>${g}</option>`).join('')}
+                <option value="Other"${m === 'Other' ? ' selected' : ''}>Other</option>
+                <option value="">Ignore</option>
+              </select>
+            </div>`).join('')}
+        </div>` : ''}
       </div>`;
-  }).join('') + (muscleRange === 'week' ? '<div class="muscle-hint">Typical weekly target: 10–20 sets per muscle group.</div>' : '');
+  }).join('') + `<div class="muscle-hint">${muscleRange === 'week' ? 'Target: 10–20 sets/wk · ' : ''}Tap any muscle group to see or fix its exercises.</div>`;
 }
+
+$('#muscle-chart').addEventListener('click', (e) => {
+  const row = e.target.closest('.muscle-row[data-muscle]');
+  if (!row || row.disabled) return;
+  const m = row.dataset.muscle;
+  expandedMuscle = expandedMuscle === m ? null : m;
+  renderMuscleChart();
+});
+
+$('#muscle-chart').addEventListener('change', (e) => {
+  const sel = e.target.closest('select[data-ex-muscle]');
+  if (!sel) return;
+  if (!state.exerciseMuscle) state.exerciseMuscle = {};
+  const val = sel.value;
+  if (val === 'Other') delete state.exerciseMuscle[sel.dataset.exMuscle];
+  else state.exerciseMuscle[sel.dataset.exMuscle] = val;
+  save();
+  renderMuscleChart();
+  toast(val ? `Moved to ${val}` : 'Hidden from muscle chart');
+});
 
 $('#muscle-range').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-range]');
@@ -2241,6 +2294,7 @@ $('#import-file').addEventListener('change', async (e) => {
     if (data.templates && typeof data.templates === 'object') state.templates = { ...state.templates, ...data.templates };
     if (data.exerciseRest && typeof data.exerciseRest === 'object') state.exerciseRest = { ...state.exerciseRest, ...data.exerciseRest };
     if (data.exerciseNotes && typeof data.exerciseNotes === 'object') state.exerciseNotes = { ...state.exerciseNotes, ...data.exerciseNotes };
+    if (data.exerciseMuscle && typeof data.exerciseMuscle === 'object') state.exerciseMuscle = { ...state.exerciseMuscle, ...data.exerciseMuscle };
     save();
     updateExerciseList();
     renderSettings();

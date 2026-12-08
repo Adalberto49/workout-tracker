@@ -498,14 +498,49 @@ input[type="date"] { color-scheme: dark; }
 
 /* Muscle group breakdown */
 .segmented.small button { padding: 5px 12px; font-size: 0.8rem; }
-.muscle-chart { display: grid; gap: 10px; }
-.muscle-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) 48px; gap: 8px; align-items: center; font-size: 0.86rem; }
-.muscle-name { font-weight: 600; color: var(--text); }
+.muscle-chart { display: grid; gap: 8px; }
+.muscle-group { display: grid; gap: 6px; }
+.muscle-row {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr) 54px;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.86rem;
+  background: none;
+  border: none;
+  padding: 3px 0;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  width: 100%;
+}
+.muscle-row.clickable { cursor: pointer; }
+.muscle-row.clickable:hover .muscle-name { color: var(--accent); }
+.muscle-name { font-weight: 600; color: var(--text); white-space: nowrap; }
 .muscle-track { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
 .muscle-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s ease; }
 .muscle-fill.low { background: #facc15; }
-.muscle-count { text-align: right; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
-.muscle-hint { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+.muscle-fill.other { background: var(--muted); }
+.muscle-count { text-align: right; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muscle-detail {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  display: grid;
+  gap: 6px;
+}
+.muscle-ex-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+.muscle-ex-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.muscle-ex-name span { color: var(--muted); }
+.muscle-ex-row select { padding: 4px 6px; font-size: 0.78rem; flex-shrink: 0; }
+.muscle-hint { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
 
 /* History */
 .workout-card .wc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
